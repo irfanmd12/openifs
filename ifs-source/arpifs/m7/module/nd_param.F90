@@ -1,7 +1,8 @@
 ! (C) Copyright 2026- FMI.
 ! (C) Copyright 2026- KNMI.
 ! This software is licensed under the terms of the Apache Licence Version 2.0
-! which can be obtained at http://www.apache.org/licenses/LICENSE-2.0.
+! which can be obtained at [http://www.apache.org/licenses/LICENSE-2.0](http://www.apache.org/licenses/LICENSE-2.0).
+
 MODULE ND_PARAM
   !=======================================================================
   ! This is a F90 version of a F77 code
@@ -11,18 +12,19 @@ MODULE ND_PARAM
   ! *** MODIFIED FOR OpenIFS 48R1 BY PHILIPPE LE SAGER (KNMI)
   !=======================================================================
 
-  !---Inherited functions, types, variables and constants 
+  !---Inherited functions, types, variables and constants
   USE PARKIND1, ONLY: JPIM, JPRB
   USE MO_KIND,  ONLY: THRESHOLD
-  
+
   IMPLICIT NONE
   PRIVATE
-  
+
   !---public member functions
-  PUBLIC ND_PARAM_SETUP  
+  PUBLIC ND_PARAM_SETUP
   PUBLIC CCNSPEC
   PUBLIC PDFACTIV
-  
+  PUBLIC CALC_CCN_SPECTRA
+
   ! Three points is enough for PDF integration using Gauss-Legendre quadrature
   INTEGER(KIND=JPIM), PARAMETER :: NPGAUSS=3
   REAL(KIND=JPRB) :: XGS(NPGAUSS), WGS(NPGAUSS)      ! Points and weights for GAUSS integration
@@ -65,25 +67,25 @@ MODULE ND_PARAM
   REAL(KIND=JPRB), PARAMETER :: D11 = -0.1907_JPRB
   REAL(KIND=JPRB), PARAMETER :: D12 = -1.6929_JPRB
   REAL(KIND=JPRB), PARAMETER :: D13 = 1.4963_JPRB
-  REAL(KIND=JPRB), PARAMETER :: D14 = -0.5644_JPRB 
+  REAL(KIND=JPRB), PARAMETER :: D14 = -0.5644_JPRB
   REAL(KIND=JPRB), PARAMETER :: D15 = 0.0711_JPRB
   ! for C2
   REAL(KIND=JPRB), PARAMETER :: D21 = -3.9310_JPRB
   REAL(KIND=JPRB), PARAMETER :: D22 = 7.0906_JPRB
   REAL(KIND=JPRB), PARAMETER :: D23 = -5.3436_JPRB
-  REAL(KIND=JPRB), PARAMETER :: D24 = 1.8025_JPRB 
+  REAL(KIND=JPRB), PARAMETER :: D24 = 1.8025_JPRB
   REAL(KIND=JPRB), PARAMETER :: D25 = -0.2131_JPRB
   ! for C3
   REAL(KIND=JPRB), PARAMETER :: D31 = 8.4825_JPRB
   REAL(KIND=JPRB), PARAMETER :: D32 = -14.9297_JPRB
   REAL(KIND=JPRB), PARAMETER :: D33 = 11.4552_JPRB
-  REAL(KIND=JPRB), PARAMETER :: D34 = -3.9115_JPRB 
+  REAL(KIND=JPRB), PARAMETER :: D34 = -3.9115_JPRB
   REAL(KIND=JPRB), PARAMETER :: D35 = 0.4647_JPRB
   ! for C4
   REAL(KIND=JPRB), PARAMETER :: D41 = -5.1774_JPRB
   REAL(KIND=JPRB), PARAMETER :: D42 = 8.8725_JPRB
   REAL(KIND=JPRB), PARAMETER :: D43 = -6.8527_JPRB
-  REAL(KIND=JPRB), PARAMETER :: D44 = 2.3514_JPRB 
+  REAL(KIND=JPRB), PARAMETER :: D44 = 2.3514_JPRB
   REAL(KIND=JPRB), PARAMETER :: D45 = -0.2799_JPRB
   !
   INTEGER(KIND=JPIM), PARAMETER :: MAXIT = 30        ! Max iterations for solution
@@ -93,7 +95,7 @@ MODULE ND_PARAM
   REAL(KIND=JPRB), PARAMETER :: ZERO  = 0.0_JPRB
   REAL(KIND=JPRB), PARAMETER :: GREAT = 1.E+30_JPRB
   REAL(KIND=JPRB), PARAMETER :: SQ2PI = 2.5066282746_JPRB
-    
+
 CONTAINS
 
   SUBROUTINE ND_PARAM_SETUP
@@ -101,9 +103,9 @@ CONTAINS
     ! ** CALCULATE GAUSS QUADRATURE POINTS
     !
     CALL GAULEG (XGS, WGS, NPGAUSS)
-    
+
   END SUBROUTINE ND_PARAM_SETUP
-  
+
 !=======================================================================
 !
 ! *** SUBROUTINE CCNSPEC
@@ -111,7 +113,7 @@ CONTAINS
 !     THE APPROPRIATE FORM OF KOHLER THEORY
 !
 ! *** ORIGINALLY WRITTEN BY ATHANASIOS NENES FOR ONLY KOHLER PARTICLES
-! *** MODIFIED BY PRASHANT KUMAR AND ATHANSIOS NENES TO INCLUDE 
+! *** MODIFIED BY PRASHANT KUMAR AND ATHANSIOS NENES TO INCLUDE
 ! *** ACTIVATION BY FHH PARTICLES
 !
 !=======================================================================
@@ -129,13 +131,13 @@ CONTAINS
     REAL(KIND=JPRB),    INTENT(IN) :: AKKI(NMODES), A, B, ACCOM
 
     TYPE(NDPARAM),     INTENT(OUT) :: BOX
-    
+
     REAL(KIND=JPRB), PARAMETER :: ZEPS = 1E-9_JPRB  !eehol: small value for diameter (1e-8 = 0.01 um)
     REAL(KIND=JPRB)    :: Dpcm, PAR1, PAR2
     INTEGER(KIND=JPIM) :: I,K
-    
+
 #include "abor1.intfb.h"
-    
+
     ! Check
     IF (NMODES > NSMX ) THEN
       CALL ABOR1('CCNSPEC: NMODES must be .LE. NSMX. Increase NSMX')
@@ -161,11 +163,11 @@ CONTAINS
     BOX%SURT = SFT(TPARC)                          ! Surface Tension for water (J m-2)
     BOX%AKOH = 4._JPRB*AMW*BOX%SURT/RGAS/BOX%TEMP/DENW ! Kelvin parameter
     BOX%ALFA = GRAV*AMW*DHV/CPAIR/RGAS/TPARC/TPARC - GRAV*AMA/RGAS/TPARC ! Need to store this intermediate variable, because it is used in SINTEGRAL
-      
+
     DO K=1,BOX%NMD
       IF (MODEI(K).EQ.1) THEN                    ! Kohler modes
         IF (DPGI(K).GE.ZEPS) THEN !eehol: add treshold if median diam is low
-          PAR1   = 4._JPRB/27._JPRB/AKKI(K)/DPGI(K)**3         
+          PAR1   = 4._JPRB/27._JPRB/AKKI(K)/DPGI(K)**3
           PAR2   = SQRT(PAR1*BOX%AKOH**3)
           BOX%SG(K)  = EXP(PAR2) - 1._JPRB
         ELSE
@@ -183,7 +185,147 @@ CONTAINS
     !close(667)
 
   END SUBROUTINE CCNSPEC
-  
+
+  !<<< mirfan
+  SUBROUTINE CALC_CCN_SPECTRA(SS, BOX, NCCN)
+
+!-------------------------------------------------------------------
+! Calculates the cloud condensation nuclei (CCN) concentration at a
+! prescribed environmental supersaturation using the aerosol size
+! distribution stored in BOX.
+!
+! The activation fraction is evaluated analytically for lognormal
+! aerosol modes following kappa-Köhler theory and using the same
+! supersaturation-space transformation employed internally by the
+! Nenes activation parameterization.
+!
+! Currently only kappa-Köhler aerosol modes (MODE = 1) are included.
+! FHH activation modes are ignored in this diagnostic.
+!-----------------------------------------------------------------------
+!
+! INPUT
+!
+!   SS     : Environmental supersaturation [fraction]
+!            Example:
+!              0.001 = 0.1 %
+!
+!   BOX    : Aerosol/thermodynamic structure containing modal
+!            aerosol properties and Köhler parameters
+!
+! OUTPUT
+!
+!   NCCN   : Activated CCN number concentration [m-3]
+!
+!-----------------------------------------------------------------------
+!
+! Method
+!
+! For each lognormal aerosol mode:
+!
+!   NCCN = Ntot * 0.5 * erfc(u)
+!
+! where
+!
+!                  2 ln(Sg / S)
+!   u = -----------------------------------
+!        3 sqrt(2) ln(sigma_g)
+!
+! Sg       : Critical supersaturation of the modal median particle
+! sigma_g  : Geometric standard deviation
+!
+! The factor of 2 arises from the transformation between dry-diameter
+! space and supersaturation space using the kappa-Köhler scaling:
+!
+!   Sc ~ Dd^(-3/2)
+!
+!-----------------------------------------------------------------------
+!
+! Author: Muhammed Irfan   (irfan.muhammed@epfl.ch)
+!
+!-----------------------------------------------------------------------
+
+
+
+    IMPLICIT NONE
+
+    TYPE(NDPARAM), INTENT(IN) :: BOX
+
+    REAL(KIND=JPRB), INTENT(IN)  :: SS
+    REAL(KIND=JPRB), INTENT(OUT) :: NCCN
+
+    INTEGER(KIND=JPIM) :: K
+
+
+    REAL(KIND=JPRB) :: FRAC
+    REAL(KIND=JPRB) :: SIGL
+    REAL(KIND=JPRB) :: ARG
+    REAL(KIND=JPRB) :: SG
+    REAL(KIND=JPRB) :: NTOT
+
+!--------------------------------------------------
+! Initialize
+!--------------------------------------------------
+
+    NCCN = 0.0_JPRB
+
+!--------------------------------------------------
+! Loop over aerosol modes
+!--------------------------------------------------
+
+    DO K = 1, BOX%NMD
+
+   !-----------------------------------------------
+   ! Only kappa-Kohler modes
+   !-----------------------------------------------
+
+       IF (BOX%MODE(K) == 1) THEN
+
+          !AKAPPA = BOX%AKKI(K)
+          SG = BOX%SG(K)
+          ! Skip invalid supersaturation
+          IF (.NOT.(SG > 0.0_JPRB)) CYCLE
+          IF (.NOT.(SS > 0.0_JPRB)) CYCLE
+         ! IF (SS <= 0.0_JPRB) CYCLE
+
+          NTOT = BOX%TP(K)
+
+          ! Geometric std dev must exceed 1
+          IF (.NOT.(BOX%SIG(K) > 1.0_JPRB)) CYCLE
+          SIGL = LOG(BOX%SIG(K))
+          ! Prevent divide-by-zero
+          IF (.NOT.(ABS(SIGL) > 1.0E-12_JPRB)) CYCLE
+
+
+      !---------------------------------------------------------------
+      ! Activation argument in supersaturation space
+      !
+      ! Derived from:
+      !
+      !   Sc ~ Dd^(-3/2)
+      !
+      ! and consistent with the activation formulation used in
+      ! SINTEGRAL / ACTIVATE.
+      !---------------------------------------------------------------
+      !--------------------------------------------
+      ! Activated fraction of lognormal mode
+      !--------------------------------------------
+
+          ARG = 2.0_JPRB * LOG(SG / SS) /(3.0_JPRB * SQRT(2.0_JPRB) * SIGL)
+
+
+          FRAC = 0.5_JPRB * ERFC(ARG)   ! Activated fraction of lognormal aerosol mode
+
+          NCCN = NCCN + NTOT * FRAC     ! Add activated CCN contribution from current mode
+
+
+       ENDIF
+
+    ENDDO
+
+    RETURN
+  END SUBROUTINE CALC_CCN_SPECTRA
+!>>> mirfan
+
 !C=======================================================================
 !C
 !C *** SUBROUTINE DpcFHH
@@ -208,17 +350,17 @@ CONTAINS
     TEMP = BOX%TEMP
     A = BOX%A
     B = BOX%B
-                 
+
     mu=(4._JPRB*SURT*AMW)/(RGAS*TEMP*DENW)
     mu1=(mu*2._JPRB*Dw)/((A*B)*((2._JPRB*Dw)**(B+1._JPRB)))
     mu2=1._JPRB/mu1
     mu3=1._JPRB-(mu2**(1._JPRB/(1._JPRB+B)))
-    
+
     Dpcl = 0._JPRB         !Lower Limit
     Dpcu = 10.E-4_JPRB     !Upper Limit
-    
+
     DO
-          
+
       X1 = mu2**(1._JPRB/(1._JPRB+B))
       X2l = Dpcl**(2._JPRB/(1._JPRB+B))
       X3l = X1*X2l
@@ -258,7 +400,7 @@ CONTAINS
       ELSE
         EXIT
       END IF
-      
+
     END DO
 
     DC = DPCM
@@ -312,14 +454,14 @@ CONTAINS
       DENOM = ZERO
       PROBI = SQRT(-2.0_JPRB*LOG(PLIMT*SIGW*SQ2PI))                  ! Probability of High Updraft limit
       WHI   = WPARC + SIGW*PROBI                                     ! Upper updrft limit
-      ! No need to cut off the PDF at 0.05 m/s. 
+      ! No need to cut off the PDF at 0.05 m/s.
       ! Using a lower value will change the normalization.
       ! WLO   = 0.05                                                 ! Low updrft limit
       WLO = 0.0_JPRB
       SCAL  = 0.5_JPRB*(WHI-WLO)                                     ! Scaling for updrafts
       !open(unit=667,file='pgaussxx',access='append',status='unknown')
       DO I=1,NPGAUSS
-        ! Points are symmetric around zero, 
+        ! Points are symmetric around zero,
         ! so the sign of the XGS term is irrelevant.
         ! As the convention is to use a plus sign,
         ! we change the minus from the original code into a plus:
@@ -356,8 +498,8 @@ CONTAINS
 !C     and Nenes (in preparation).
 !C
 !C *** WRITTEN BY ATHANASIOS NENES FOR KOHLER PARTICLES
-!C *** MODIFIED BY PRASHANT KUMAR AND ATHANASIOS NENES TO INCLUDE FHH 
-!C     PARTICLES 
+!C *** MODIFIED BY PRASHANT KUMAR AND ATHANASIOS NENES TO INCLUDE FHH
+!C     PARTICLES
 !C=======================================================================
 
 
@@ -366,14 +508,14 @@ CONTAINS
     REAL(KIND=JPRB), INTENT(IN)  :: WPARC
     REAL(KIND=JPRB), INTENT(OUT) :: NDRPL, SMAX
     TYPE(NDPARAM),   INTENT(IN)  :: BOX
-    
+
     REAL(KIND=JPRB) :: TEMP, PRES, AKOH, A, B, ACCOM
     REAL(KIND=JPRB) :: PRESA, AKA, DAIR, PSAT, DV, DBIG, DLOW, COEF, ALFA, BET1
     REAL(KIND=JPRB) :: WPARCEL, BET2, BETA, CF1, CF2
     REAL(KIND=JPRB) :: C1, C2, C3, C4, X_FHH
     REAL(KIND=JPRB) :: X1, X2, X3, Y1, Y2, Y3, SINTEG1, SINTEG2, SINTEG3
     INTEGER(KIND=JPIM) :: I
-    
+
     ! Inputs
     TEMP = BOX%TEMP
     PRES = BOX%PRES
@@ -422,12 +564,12 @@ CONTAINS
     X_FHH  = (C1) + (C2/B) + (C3/(B*B)) + (C4/(B*B*B))
     !
     ! *** INITIAL VALUES FOR BISECTION *************************************
-    !     
+    !
     X1   = 1.0E-5_JPRB   ! Min cloud supersaturation -> 0
     CALL SINTEGRAL (X1,NDRPL,WPARCEL,X_FHH,BET2, &
          SINTEG1,SINTEG2,SINTEG3,BOX)
     Y1   = (SINTEG1*CF1+SINTEG2*CF2+SINTEG3*CF1)*BETA*X1 - 1._JPRB
-    !     
+    !
     X2   = 0.1_JPRB      ! MAX cloud supersaturation = 10%
     CALL SINTEGRAL (X2,NDRPL,WPARCEL,X_FHH,BET2, &
          SINTEG1,SINTEG2,SINTEG3,BOX)
@@ -491,11 +633,11 @@ CONTAINS
     REAL(KIND=JPRB), INTENT(OUT) :: SUMMA, SUM, SUMMAT, SUMFHH
 
     TYPE(NDPARAM),   INTENT(IN) :: BOX
-    
+
     REAL(KIND=JPRB) :: ND(NSMX), NDF(NSMX)
     REAL(KIND=JPRB) :: INTEG1(NSMX), INTEG2(NSMX), INTEG1F(NSMX)
     REAL(KIND=JPRB) :: ALFA, AKOH, TP(NSMX), SG(NSMX), SIG(NSMX)
-    
+
     REAL(KIND=JPRB)  :: ERF1C,ERF2,ERF3,ERF4C,ERF5C,ERF6C,ERF4FC,ERF5F
     REAL(KIND=JPRB)  :: ORISM1, ORISM2, ORISM3, ORISM4, ORISM5,ORISM6
     REAL(KIND=JPRB)  :: INTAUX1P1, INTAUX1P2, DLGSP, DLGSP1, DLGSP2, DLGSPF, DLGSGF, DLGSG
@@ -522,7 +664,7 @@ CONTAINS
     DESCR  = 1._JPRB - (16._JPRB/9._JPRB)*ALFA*WPARCEL*BET2*(AKOH/SPAR**2)**2
 
     IF (DESCR.LT.THRESHOLD) THEN
-      CRIT2  = .TRUE.             
+      CRIT2  = .TRUE.
       scrit  = ((16._JPRB/9._JPRB)*ALFA*WPARCEL*BET2*(AKOH**2))**(0.25_JPRB)            ! Scrit - (only for DELTA < 0 )
       RATIO  = (2.0E+7_JPRB/3.0_JPRB)*AKOH*(SPAR**(-0.3824_JPRB)-scrit**(-0.3824_JPRB)) ! Computing sp1 and sp2 (sp1 = sp2)
       RATIO  = 1._JPRB/SQTWO + RATIO
@@ -539,7 +681,7 @@ CONTAINS
     !
     ! *** Computing the condensation integrals I1 and I2
     !
-    SUM       = 0.0_JPRB   !Contribution of integral 1 for Kohler 
+    SUM       = 0.0_JPRB   !Contribution of integral 1 for Kohler
     SUMMAT    = 0.0_JPRB   !Contribution of integral 2 for kohler
     SUMMA     = 0.0_JPRB   !Variable that stores all droplets
     SUMFHH    = 0.0_JPRB   !Contribution of FHH integral
@@ -565,7 +707,7 @@ CONTAINS
           INTEG2(J) = (EXP(9._JPRB/8._JPRB*DLGSG*DLGSG)*TP(J)/SG(J))* &
                (ERF2 - ERF3)                          ! I2(sp2,smax)
 
-          IF (CRIT2) THEN     
+          IF (CRIT2) THEN
 
             ORISM6 = (SQTWO*DLGSP2/3._JPRB/DLGSG)-(1.5_JPRB*DLGSG/SQTWO)
             ERF6C  = erfc(ORISM6)
@@ -584,13 +726,13 @@ CONTAINS
             intaux1p2 =  TP(J)*SPAR*(ERF1C - &
                  0.5_JPRB*((SG(J)/SPAR)**2)*EKTH*ERF4C)  ! I1(0,sp2)
 
-            
+
             IF (SSPLT1.LT.TINY(SSPLT1)) THEN
 
               INTEG1(J) = intaux1p2
               DW3 = 0.0_JPRB
             ELSE
-              
+
               DLGSP1  = LOG(SG(J)/SSPLT1)                      ! ln(sg/sp1)
               ORISM1  = 2._JPRB*DLGSP1/(3._JPRB*SQTWO*DLGSG)       ! u(sp1)
               ORISM4  = ORISM1 + 3._JPRB*DLGSG/SQTWO               ! u(sp1) + 3ln(sigmai)/sqrt(2)
@@ -614,7 +756,7 @@ CONTAINS
           ! *** Calculate number of Drops
 
           ERF5C    = erfc(ORISM5)
-          ! 
+          !
           Nd(J)    = (TP(J)/2.0_JPRB)*ERF5C
           SUM      = SUM    + INTEG1(J) + DW3           !SUM OF INTEGRAL 1 FOR KOHLER
           SUMMAT   = SUMMAT + INTEG2(J)                 !SUM OF INTEGRAL 2 FOR KOHLER
@@ -648,9 +790,9 @@ CONTAINS
         ENDIF
       ENDIF !eehol: if SG.GT.ZERO
     ENDDO
-    
+
   END SUBROUTINE SINTEGRAL
-  
+
   !C=======================================================================
   !C
   !C *** SUBROUTINE PROPS
@@ -661,7 +803,7 @@ CONTAINS
   !C=======================================================================
 
 !  SUBROUTINE PROPS
-!    
+!
 !    !REAL(KIND=JPRB) :: VPRES, SFT
 !
 !    !PRESA = PRES/1.013d5                  ! Pressure (Pa)
@@ -697,7 +839,7 @@ CONTAINS
     REAL(KIND=JPRB), INTENT(IN) :: T
     REAL(KIND=JPRB)    :: A(0:6), TTEMP
     INTEGER(KIND=JPIM) :: I
-    
+
     A=(/ 6.107799610E+0_JPRB, 4.436518521E-1_JPRB, 1.428945805E-2_JPRB, &
          2.650648471E-4_JPRB, 3.031240396E-6_JPRB, 2.034080948E-8_JPRB, &
          6.136820929E-11_JPRB /)
@@ -735,7 +877,7 @@ CONTAINS
   REAL(KIND=JPRB) PURE FUNCTION SFT (T)
     REAL(KIND=JPRB), INTENT(IN) :: T
     REAL(KIND=JPRB) :: TPARS
-    
+
     TPARS = T-273._JPRB
     SFT   = 0.0761_JPRB - 1.55E-4_JPRB*TPARS
 
@@ -749,7 +891,7 @@ CONTAINS
 
     INTEGER(KIND=JPIM), INTENT(IN)  :: N
     REAL(KIND=JPRB),    INTENT(OUT) :: X(N), W(N)
-    
+
     REAL(KIND=JPRB),    PARAMETER  :: EPS=1.E-6_JPRB
     REAL(KIND=JPRB),    PARAMETER  :: X1=-1.0_JPRB, X2=1.0_JPRB
 

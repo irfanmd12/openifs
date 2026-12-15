@@ -5,7 +5,8 @@
 
 MODULE YOE_AER_ACTIV
 
-  !---inherited functions, types, variables and constants 
+
+  !---inherited functions, types, variables and constants
   USE PARKIND1,            ONLY: JPIM, JPRB
   USE YOMHOOK,             ONLY: LHOOK, DR_HOOK, JPHOOK
   !USE PHY_DIAG_MOD,        ONLY: T_DIAG
@@ -13,7 +14,7 @@ MODULE YOE_AER_ACTIV
   IMPLICIT NONE
 
   !---public member functions
-  PUBLIC AER_ACTIV 
+  PUBLIC AER_ACTIV
 
   !---private member functions
   PRIVATE AER_ACTIV_MORALES_NENES_FULL
@@ -23,7 +24,7 @@ MODULE YOE_AER_ACTIV
   !---module types, variables and constants
 
   ! surface tension of pure water at 273.15K [J m-2]
-  !REAL(KIND=JPRB), PARAMETER, PUBLIC :: PPSURFTEN = 0.075_JPRB   
+  !REAL(KIND=JPRB), PARAMETER, PUBLIC :: PPSURFTEN = 0.075_JPRB
 
   ! standard deviation of updraft PDF
   !REAL(KIND=JPRB), PARAMETER, PUBLIC :: PPDF_SIGMA = 0.8_JPRB
@@ -32,17 +33,19 @@ MODULE YOE_AER_ACTIV
   !TYPE(T_DIAG), POINTER, PUBLIC :: D_CDNC
   !TYPE(T_DIAG), POINTER, PUBLIC :: D_REFF
   !TYPE(T_DIAG), POINTER, PUBLIC :: D_LIQCLDT
- 
+
 CONTAINS
   SUBROUTINE AER_ACTIV(KIDIA,   KFDIA,  KTDIA,   KLON,    KLEV,   KSTGLO, &
                      !&  KLEVX,   KFLDX,  KFLDX2,                   &
                      &  PAPH,    PAP,    PT,      PQ,      PQSAT,  &
                      &  PVERVEL, PA,     PL,      PI,              &
                      &  PLSM,    PGELAM,   PGEMU, & !PSLON,   PGEMU,  &
-                     &  PGFL, YDMODEL, PCDNCACT, PICNC, PREFFL, PREFFI, PSMAX, PDRYRSOLU, PXTM1, KTRAC, PSIGMA_W, &
+                     &  PGFL, YDMODEL, PCDNCACT, PICNC, PREFFL, PREFFI, PSMAX, &
+                     &  PCCNSMAX, PCCN005, PCCN01, PCCN02, PCCN03, PCCN05, PCCN1, &   !mirfan: add CCN Speactrum variables
+                     &  PDRYRSOLU, PXTM1, KTRAC, PSIGMA_W, &
                      &  PFRACN, PPMINCDNC, PPDEFCDNC, PQLWC, LLIQCLD, LICECLD, PPREFFL_DEF, PPREFFI_DEF)!,    PEXTRA, PEXTR2)
-   
-   ! *AER_ACTIV* is the interface to the cloud droplet activation scheme. 
+
+   ! *AER_ACTIV* is the interface to the cloud droplet activation scheme.
    !  Four schemes are available, depending on the aerosol scheme used.
    !  1. Menon et al. for TM5 aerosols or Tegen climatological aerosols
    !  2. Abdul-Razzak & Ghan (2000)
@@ -52,15 +55,16 @@ CONTAINS
    !  6. Same as 5. but with PDF sampling as in 2-4
    !  Schemes 2-6 currently require TM5 aerosols,
    !  either via interactive coupling to TM5 or a prescribed pre-industrial climatology
-      
+
    !---inherited functions, types, variables and constants
    USE YOMCST,      ONLY: RD, RPI, RG
    USE TM5M7_DATA,  ONLY: NSOL
    USE MO_HAM,      ONLY: NCLASS
    USE TYPE_MODEL,  ONLY: MODEL
 
+
    IMPLICIT NONE
-  
+
    !---included functions from header files
 #include "abor1.intfb.h"
    !#include "ice_effective_radius.intfb.h"
@@ -84,7 +88,7 @@ CONTAINS
    ! PQSAT    : saturation specific humidity [kg/kg]
    ! PVERVEL  : large-scale vertical veloctiy [Pa/s]
    ! PA       : cloud fraction
-   ! PL       : liquid water content   
+   ! PL       : liquid water content
    ! PI       : ice content [kg/kg]
    ! PLSM     : land-sea mask
    ! PGELAM   : Longitude
@@ -96,20 +100,20 @@ CONTAINS
    !     ----------------
    ! The following are written to the appropriate PGFL:
    ! CDNC   : cloud droplet number concentration
-   ! ICNC   : ice crystal number concentration 
+   ! ICNC   : ice crystal number concentration
    ! PRE_LIQ : liquid drop effective radius
    ! PRE_ICE : ice crystal effective radius
    ! PEXTRA  : 3-D diagnostics
    ! PEXTR2  : 2-D diagnostics
 
-   TYPE(MODEL),        INTENT(IN) :: YDMODEL 
+   TYPE(MODEL),        INTENT(IN) :: YDMODEL
    INTEGER(KIND=JPIM), INTENT(IN) :: KIDIA                  ! beginning of horizontal block
    INTEGER(KIND=JPIM), INTENT(IN) :: KFDIA                  ! beginning of horizontal block
    INTEGER(KIND=JPIM), INTENT(IN) :: KTDIA                  ! beginning of vertical block
    INTEGER(KIND=JPIM), INTENT(IN) :: KLON                   ! horizontal dimension
    INTEGER(KIND=JPIM), INTENT(IN) :: KLEV                   ! number of model vertical levels
    INTEGER(KIND=JPIM), INTENT(IN) :: KSTGLO                 ! offset of horizontal block in coupling arrays
-   INTEGER(KIND=JPIM), INTENT(IN) :: KTRAC                  ! number of tracers 
+   INTEGER(KIND=JPIM), INTENT(IN) :: KTRAC                  ! number of tracers
 
    !INTEGER(KIND=JPIM), INTENT(IN) :: KLEVX
    !INTEGER(KIND=JPIM), INTENT(IN) :: KFLDX
@@ -149,10 +153,19 @@ CONTAINS
    REAL(KIND=JPRB), INTENT(INOUT) :: PREFFI(KLON,KLEV)        ! ice effective radius [um]
    REAL(KIND=JPRB), INTENT(INOUT) :: PSMAX(KLON,KLEV)         ! maximum supersaturation [%]
    REAL(KIND=JPRB), INTENT(OUT)   :: PFRACN(KLON,KLEV,NCLASS) ! fraction of activated particles per mode
+   !<<< mirfan
+   REAL(KIND=JPRB), INTENT(OUT) :: PCCN005(KLON,KLEV)       ! CCN at S = 0.05 %
+   REAL(KIND=JPRB), INTENT(OUT) :: PCCN01 (KLON,KLEV)       ! CCN at S = 0.1 %
+   REAL(KIND=JPRB), INTENT(OUT) :: PCCN02 (KLON,KLEV)       ! CCN at S = 0.2 %
+   REAL(KIND=JPRB), INTENT(OUT) :: PCCN03 (KLON,KLEV)       ! CCN at S = 0.3 %
+   REAL(KIND=JPRB), INTENT(OUT) :: PCCN05 (KLON,KLEV)       ! CCN at S = 0.5 %
+   REAL(KIND=JPRB), INTENT(OUT) :: PCCN1  (KLON,KLEV)       ! CCN at S = 0.1 %
+   REAL(KIND=JPRB), INTENT(OUT) :: PCCNSMAX(KLON,KLEV)      ! CCN at Smax
+   !>>> mirfan
 
    !---extra diagnostics
-   !REAL(KIND=JPRB)   ,INTENT(INOUT) :: PEXTRA(KLON,KLEVX,KFLDX) 
-   !REAL(KIND=JPRB)   ,INTENT(INOUT) :: PEXTR2(KLON,KFLDX2) 
+   !REAL(KIND=JPRB)   ,INTENT(INOUT) :: PEXTRA(KLON,KLEVX,KFLDX)
+   !REAL(KIND=JPRB)   ,INTENT(INOUT) :: PEXTR2(KLON,KFLDX2)
 
    !---local variables
    REAL(KIND=JPRB) :: ZRHO(KLON,KLEV)                       ! air density [kg/m3]
@@ -186,7 +199,15 @@ CONTAINS
    REAL(KIND=JPRB) :: ZNACT_CS(KLON,KLEV)
    REAL(KIND=JPRB) :: ZNACT_KS(KLON,KLEV)                   ! variables for modewise activated fraction calculations
    REAL(KIND=JPRB) :: ZFRAC_KS,ZFRAC_AS,ZFRAC_CS            ! variables for modewise activated fraction calculations
-
+   ! CCN spectrum diagnostics (# m-3) !mirfan
+   REAL(KIND=JPRB) :: ZCCN005(KLON,KLEV)                    ! CCN at S = 0.05 %
+   REAL(KIND=JPRB) :: ZCCN01 (KLON,KLEV)                    ! CCN at S = 0.01 %
+   REAL(KIND=JPRB) :: ZCCN02 (KLON,KLEV)                    ! CCN at S = 0.02 %
+   REAL(KIND=JPRB) :: ZCCN03 (KLON,KLEV)                    ! CCN at S = 0.3 %
+   REAL(KIND=JPRB) :: ZCCN05 (KLON,KLEV)                    ! CCN at S = 0.5 %
+   REAL(KIND=JPRB) :: ZCCN1  (KLON,KLEV)                    ! CCN at S = 1 %
+   REAL(KIND=JPRB) :: ZCCNSMAX(KLON,KLEV)                   ! CCN at Smax
+   !>>> mirfan
    LOGICAL :: LLIQCLDD(KLON,KLEV)                           ! true if liquid cloud is present (for activation calculations)
 
    LOGICAL :: LL1
@@ -228,6 +249,15 @@ CONTAINS
    ZICNC(KIDIA:KFDIA,1:KLEV) = RNICE
    ZRE_ICE(KIDIA:KFDIA,1:KLEV) = PPREFFI_DEF
 
+   !Initialize CCN spectrum variables !mirfan
+   ZCCN005(KIDIA:KFDIA,1:KLEV) = 0._JPRB
+   ZCCN01 (KIDIA:KFDIA,1:KLEV) = 0._JPRB
+   ZCCN02 (KIDIA:KFDIA,1:KLEV) = 0._JPRB
+   ZCCN03 (KIDIA:KFDIA,1:KLEV) = 0._JPRB
+   ZCCN05 (KIDIA:KFDIA,1:KLEV) = 0._JPRB
+   ZCCN1  (KIDIA:KFDIA,1:KLEV) = 0._JPRB
+   ZCCNSMAX(KIDIA:KFDIA,1:KLEV) = 0._JPRB
+
    !---get aerosols from HAMM7
    LMODE = .TRUE.
    LBULK = (LAERICESED .OR. LAERICEAUTO) ! .OR. NCLOUDACT==JP_ACT_MENON)
@@ -252,17 +282,45 @@ CONTAINS
       LLIQCLDD(KIDIA:KFDIA,1:KLEV) = .TRUE.
    END IF
 
+   !<<<mirfan
+   ! The CCN diagnostic must be calculated at all model levels,
+   ! independently of the presence of liquid cloud.
+   !
+   ! Cloud activation itself remains restricted by LLIQCLDD
+   ! and the temperature condition inside the activation routine.
+
+   CALL AER_ACTIV_MORALES_NENES_FULL(KIDIA, KFDIA, KTDIA, KLON, KLEV, LLIQCLDD, PT, PAP, ZRHO, &
+                                    & PVERVEL, ZSO4MASS, ZBCMASS, ZOMMASS, ZSSMASS, &
+                                    & ZDUMASS, ZNO3MASS, ZMSAMASS, ZAERONUM, ZDRYRSOL, &
+                                    & ZCDNC, ZSMAX, &
+                                    & ZCCNSMAX, ZCCN005, ZCCN01, ZCCN02, ZCCN03, ZCCN05, ZCCN1, &
+                                    & PGEMU, PSIGMA_W)
+
+   ! Preserve default CDNC when no liquid clouds exist anywhere
+   IF (ITOP.GT.KLEV) THEN
+      ZCDNC(KIDIA:KFDIA,KTDIA:KLEV) = PPDEFCDNC
+   END IF
+
+   !>>>mirfan
+
+
    IF (ITOP.LE.KLEV) THEN
 
      ! The new scheme either approximates the integral over the updraft velocity PDF
      ! by Gauss-Legendre quadrature or uses a PPDEFsingle characteristic velocity.
      ! PDF_UPDRAFT, NACTPDF, ZW and ZWPDF are not used.
-      CALL AER_ACTIV_MORALES_NENES_FULL(KIDIA, KFDIA, ITOP, KLON, KLEV, LLIQCLDD, PT, PAP, ZRHO, &
-                                      & PVERVEL, ZSO4MASS, ZBCMASS, ZOMMASS, ZSSMASS, &
-                                      & ZDUMASS, ZNO3MASS, ZMSAMASS, ZAERONUM, ZDRYRSOL, &
-                                      & ZCDNC, ZSMAX, PGEMU, PSIGMA_W) !PSLON, PGEMU)                                    
-                                      !& PGFL(:,:,YCDNC%MP9_PH), ZSMAX, PGEMU, PSIGMA_W) !PSLON, PGEMU)
-                                      !& PGFL(:,:,YCDNC%MP9_PH), KFLDX, PEXTRA, PSLON, PGEMU)
+     !<<<mirfan
+     ! CALL AER_ACTIV_MORALES_NENES_FULL(KIDIA, KFDIA, ITOP, KLON, KLEV, LLIQCLDD, PT, PAP, ZRHO, &
+     !                                 & PVERVEL, ZSO4MASS, ZBCMASS, ZOMMASS, ZSSMASS, &
+     !                                 & ZDUMASS, ZNO3MASS, ZMSAMASS, ZAERONUM, ZDRYRSOL, &
+     !                                 & ZCDNC, ZSMAX,  & !mirfan
+     !                                 & ZCCNSMAX, ZCCN005, ZCCN01, ZCCN02, ZCCN03, ZCCN05, ZCCN1, &
+     !                                 & PGEMU, PSIGMA_W) !PSLON, PGEMU)
+     !                                 !& PGFL(:,:,YCDNC%MP9_PH), ZSMAX, PGEMU, PSIGMA_W) !PSLON, PGEMU)
+     !                                 !& PGFL(:,:,YCDNC%MP9_PH), KFLDX, PEXTRA, PSLON, PGEMU)
+     !>>>mirfan
+
+
 
       !---limit CDNC to min PPMINCDNC, set default value for CDNC outside clouds
       DO JK=KTDIA,KLEV
@@ -271,25 +329,26 @@ CONTAINS
          & PPDEFCDNC, LLIQCLD(KIDIA:KFDIA,JK) )
       END DO
 
+
       !---cloud liquid water: droplet effective radius is computed in radlswr now
       !CALL LIQ_CLOUD_RE(KIDIA, KFDIA, KLON, ITOP, KLEV, LLIQCLD, PL, PA, ZRHO, PGFL)
 
-      ! liquid effective radius                                                                                                                         
+      ! liquid effective radius
       DO JK=1,KLEV
-         DO JL=KIDIA,KFDIA                                                                                                                                        
-            ! effective radius calculated similarly as in radlswr.F90                                                                                     
-            ! 2.387e-10 is 3/(4*pi*rho_liq*10^6)  [10^6 for N in right units]                                                                             
+         DO JL=KIDIA,KFDIA
+            ! effective radius calculated similarly as in radlswr.F90
+            ! 2.387e-10 is 3/(4*pi*rho_liq*10^6)  [10^6 for N in right units]
             ZRE_LIQ(JL,JK) = 1.E+06_JPRB*(2.387e-10_JPRB*ZRHO(JL,JK)*PQLWC(JL,JK)/ZCDNC(JL,JK))**(1.0_JPRB/3.0_JPRB)
          END DO
       END DO
       ZRE_LIQ(KIDIA:KFDIA,1:KLEV) = MERGE(ZRE_LIQ(KIDIA:KFDIA,1:KLEV),PPREFFL_DEF,LLIQCLD(KIDIA:KFDIA,1:KLEV))
-      
+
    END IF
 
-   !---cloud ice: ICNC and effective radius for ice crystals 
+   !---cloud ice: ICNC and effective radius for ice crystals
    IF (LAERICESED .OR. LAERICEAUTO) THEN
       CALL ICE_CLOUD_PROP(KIDIA, KFDIA, KLON, KLEV, PT, ZRHO, PI, PA, PAP, &
-                       &  PQSAT, ZSO4BULK, ZBCBULK, ZDUBULK, PGFL, YDMODEL, ZRE_ICE, ZICNC)        
+                       &  PQSAT, ZSO4BULK, ZBCBULK, ZDUBULK, PGFL, YDMODEL, ZRE_ICE, ZICNC)
    END IF
 
 
@@ -327,8 +386,8 @@ CONTAINS
        PFRACN(JL,JK,4) = MERGE(PFRACN(JL,JK,4),0._JPRB,LLIQCLD(JL,JK)) !fraction only where there is liquid cloud
      END DO
    END DO
-         
-            
+
+
    !eehol: diagnostics:
    !--CDNC
    PCDNCACT(KIDIA:KFDIA,1:KLEV) = 1.0E6_JPRB*ZCDNC(KIDIA:KFDIA,1:KLEV) ! CDNC [#/m3]
@@ -341,10 +400,20 @@ CONTAINS
 
    !--Ice eff rad (only if there is ice cloud else minimum value)
    PREFFI(KIDIA:KFDIA,1:KLEV) = MERGE(ZRE_ICE(KIDIA:KFDIA,1:KLEV),PPREFFI_DEF,LICECLD(KIDIA:KFDIA,1:KLEV))
-   
+
    !--Maximum supersaturation
    PSMAX(KIDIA:KFDIA,1:KLEV) = ZSMAX(KIDIA:KFDIA,1:KLEV) !eehol: output maximum supersaturation [%]
-   
+   !--CCN spectrum diagnostics (# m-3) !mirfan
+   PCCN005(KIDIA:KFDIA,1:KLEV) = ZCCN005(KIDIA:KFDIA,1:KLEV)
+   PCCN01 (KIDIA:KFDIA,1:KLEV) = ZCCN01 (KIDIA:KFDIA,1:KLEV)
+   PCCN02 (KIDIA:KFDIA,1:KLEV) = ZCCN02 (KIDIA:KFDIA,1:KLEV)
+   PCCN03 (KIDIA:KFDIA,1:KLEV) = ZCCN03 (KIDIA:KFDIA,1:KLEV)
+   PCCN05 (KIDIA:KFDIA,1:KLEV) = ZCCN05 (KIDIA:KFDIA,1:KLEV)
+   PCCN1  (KIDIA:KFDIA,1:KLEV) = ZCCN1  (KIDIA:KFDIA,1:KLEV)
+   !-- CCN concentration evaluated at predicted Smax (# m-3)
+   PCCNSMAX(KIDIA:KFDIA,1:KLEV) = ZCCNSMAX(KIDIA:KFDIA,1:KLEV)
+
+   !>>> mirfan
 
    END ASSOCIATE
    END ASSOCIATE
@@ -355,12 +424,14 @@ CONTAINS
 
 
 
-  SUBROUTINE AER_ACTIV_MORALES_NENES_FULL(KIDIA, KFDIA, KTDIA, KLON, KLEV, LCLOUD, PT, PAP, PRHO, & 
+  SUBROUTINE AER_ACTIV_MORALES_NENES_FULL(KIDIA, KFDIA, KTDIA, KLON, KLEV, LCLOUD, PT, PAP, PRHO, &
        & PVERVEL, PSO4MASS, PBCMASS, POMMASS, PSSMASS, &
-       & PDUMASS,PNO3MASS, PMSAMASS, PAERONUM, PRDRY, PCDNC, PSMAX, PGEMU, PSIGMA_W) !, KFLDX, PEXTRA, PSLON, PGEMU)
+       & PDUMASS,PNO3MASS, PMSAMASS, PAERONUM, PRDRY, PCDNC, PSMAX, &
+       & PCCNSMAX, PCCN005, PCCN01, PCCN02, PCCN03, PCCN05, PCCN1, &      !mirfan: CCN Spectrum
+       & PGEMU, PSIGMA_W) !, KFLDX, PEXTRA, PSLON, PGEMU)
 
 
-    ! *aer_activ_morales_nenes_full* calculates the number of activated aerosol 
+    ! *aer_activ_morales_nenes_full* calculates the number of activated aerosol
     !              particles from the aerosol size-distribution,
     !              composition and ambient supersaturation
     !
@@ -392,15 +463,16 @@ CONTAINS
                            & WH2O, WDAIR
     USE MO_HAM_M7CTL,  ONLY: CMR2RAM, SIGMA, SIGMALN
     USE MO_KIND,       ONLY: THRESHOLD
-    USE ND_PARAM,      ONLY: CCNSPEC, PDFACTIV, NDPARAM 
+    USE ND_PARAM,      ONLY: CCNSPEC, PDFACTIV, NDPARAM, CALC_CCN_SPECTRA
+
 
     IMPLICIT NONE
 
     !---subroutine interface
-    INTEGER(KIND=JPIM), INTENT(IN) :: KIDIA 
-    INTEGER(KIND=JPIM), INTENT(IN) :: KFDIA 
-    INTEGER(KIND=JPIM), INTENT(IN) :: KTDIA 
-    INTEGER(KIND=JPIM), INTENT(IN) :: KLON 
+    INTEGER(KIND=JPIM), INTENT(IN) :: KIDIA
+    INTEGER(KIND=JPIM), INTENT(IN) :: KFDIA
+    INTEGER(KIND=JPIM), INTENT(IN) :: KTDIA
+    INTEGER(KIND=JPIM), INTENT(IN) :: KLON
     INTEGER(KIND=JPIM), INTENT(IN) :: KLEV
     !INTEGER(KIND=JPIM), INTENT(IN) :: KFLDX
 
@@ -427,6 +499,16 @@ CONTAINS
     ! In/Output - Levels above KTDIA are not modified
     REAL(KIND=JPRB), INTENT(INOUT) :: PCDNC(KLON,KLEV) ! # cm-3
     REAL(KIND=JPRB), INTENT(INOUT) :: PSMAX(KLON,KLEV) ! maximum supersaturation in %
+    !<<<mirfan Output Variables of CCN Spectrum
+    ! CCN spectrum diagnostics (# m-3)
+    REAL(KIND=JPRB), INTENT(OUT) :: PCCN005(KLON,KLEV) ! CCN at S = 0.05 %
+    REAL(KIND=JPRB), INTENT(OUT) :: PCCN01 (KLON,KLEV) ! CCN at S = 0.1  %
+    REAL(KIND=JPRB), INTENT(OUT) :: PCCN02 (KLON,KLEV) ! CCN at S = 0.2  %
+    REAL(KIND=JPRB), INTENT(OUT) :: PCCN03 (KLON,KLEV) ! CCN at S = 0.3  %
+    REAL(KIND=JPRB), INTENT(OUT) :: PCCN05 (KLON,KLEV) ! CCN at S = 0.5  %
+    REAL(KIND=JPRB), INTENT(OUT) :: PCCN1  (KLON,KLEV) ! CCN at S = 1.0  %
+    REAL(KIND=JPRB), INTENT(OUT) :: PCCNSMAX(KLON,KLEV) ! CCN evaluated at model-predicted Smax
+    !>>> mirfan
 
     !---local data
     INTEGER(KIND=JPIM) :: JL, JK, JMOD, JW
@@ -443,7 +525,20 @@ CONTAINS
     REAL(KIND=JPRB)    :: ZMSAMASS(KLON)          ! MSA MMR
 
     REAL(KIND=JPRB)    :: NSO4(KLON), NH2SO4(KLON) ! Particle numbers [kmol/kg air]
-    REAL(KIND=JPRB)    :: NNACL(KLON), NNA(KLON), NCL(KLON), NNA2SO4(KLON) 
+    REAL(KIND=JPRB)    :: NNACL(KLON), NNA(KLON), NCL(KLON), NNA2SO4(KLON)
+
+    !<<< mirfan
+    ! Variables for CCN Spectrum diagnostics (# m-3) at fixed supersaturations
+    REAL(KIND=JPRB) :: NCCN005   ! CCN concentration at S = 0.05 %
+    REAL(KIND=JPRB) :: NCCN01    ! CCN concentration at S = 0.1  %
+    REAL(KIND=JPRB) :: NCCN02    ! CCN concentration at S = 0.2  %
+    REAL(KIND=JPRB) :: NCCN03    ! CCN concentration at S = 0.3  %
+    REAL(KIND=JPRB) :: NCCN05    ! CCN concentration at S = 0.5  %
+    REAL(KIND=JPRB) :: NCCN1     ! CCN concentration at S = 1.0  %
+    !Temporary variable for CCN(Smax) consistency test
+    REAL(KIND=JPRB) :: NCCN_TEST
+    REAL(KIND=JPRB) :: NAER_TOTAL
+    !>>> mirfan
 
     ! Miscellaneous
     REAL(KIND=JPRB)    :: ZEPS
@@ -463,10 +558,10 @@ CONTAINS
     ! For the moment it is set to a constant value of 0.8 m/s,
     ! as we did for the other activation schemes.
     ! In reality it depends on turbulence characteristics.
-    ! Several parameterizations have been proposed 
+    ! Several parameterizations have been proposed
     ! (see e.g., Hoose et al., 2010; Zheng et al., GRL, 2016)
-    ! A common approach is to use TKE or, alternatively, 
-    ! the vertical diffusion coefficient 
+    ! A common approach is to use TKE or, alternatively,
+    ! the vertical diffusion coefficient
     ! (see module VDIFLCZ in sinvect directory).
     !REAL(KIND=JPRB), PARAMETER :: SIGW = 0.6_JPRB
     REAL(KIND=JPRB)    ::  SIGW ! sigma_w is input now
@@ -485,6 +580,19 @@ CONTAINS
     PCDNC(KIDIA:KFDIA,KTDIA:KLEV) = 0._JPRB
     PSMAX(KIDIA:KFDIA,KTDIA:KLEV) = 0._JPRB
 
+    !<<<mirfan
+
+    ! Initialize CCN diagnostic output arrays
+    PCCN005(KIDIA:KFDIA,KTDIA:KLEV) = 0._JPRB
+    PCCN01 (KIDIA:KFDIA,KTDIA:KLEV) = 0._JPRB
+    PCCN02 (KIDIA:KFDIA,KTDIA:KLEV) = 0._JPRB
+    PCCN03 (KIDIA:KFDIA,KTDIA:KLEV) = 0._JPRB
+    PCCN05 (KIDIA:KFDIA,KTDIA:KLEV) = 0._JPRB
+    PCCN1  (KIDIA:KFDIA,KTDIA:KLEV) = 0._JPRB
+    PCCNSMAX(KIDIA:KFDIA,KTDIA:KLEV) = 0._JPRB
+
+    !>>>mirfan
+
     ZEPS=THRESHOLD !EPSILON(1._JPRB)
 
     ZWLARGE(KIDIA:KFDIA,KTDIA:KLEV) = -1._JPRB* PVERVEL(KIDIA:KFDIA,KTDIA:KLEV) / &
@@ -495,119 +603,312 @@ CONTAINS
 
     !---per-mode calculations:
     !   soluble mode number and critical supersaturation, ignore nucleation mode (mode 1)
+    !<<<mirfan
+    ! DO JMOD=2, NSOL
+    !    DO JK=KTDIA,KLEV
+    !       DO JL=KIDIA,KFDIA
+    !         IF (LCLOUD(JL,JK).AND.PT(JL,JK).GE.(273.15_JPRB-35.0_JPRB)) THEN
+
+    !            !---total volume per mode [m-3 / kg(air)], used for kappa calculation
+    !            ZVOL(JL) = Z4PIOVER3 * PAERONUM(JL,JK,JMOD) *   &
+    !                     & (CMR2RAM(JMOD)*PRDRY(JL,JK,JMOD))**3
+
+    !            !--- Number per unit volume [# m-3] for each mode:
+    !            ZN(JL,JK,JMOD) = PAERONUM(JL,JK,JMOD)*PRHO(JL,JK)
+
+    !            !---sea salt and dust do not exist in mode 2:
+    !            ZSSMASS(JL) = MERGE(0._JPRB, PSSMASS(JL,JK,JMOD), JMOD==2)
+    !            ZDUMASS(JL) = MERGE(0._JPRB, PDUMASS(JL,JK,JMOD), JMOD==2)
+
+    !            !---ammonium-nitrate and MSA do not exit in mode 2 and 4:
+    !            ZNO3MASS(JL) = MERGE(0._JPRB, PNO3MASS(JL,JK), JMOD==2 .OR. JMOD==4)
+    !            ZMSAMASS(JL) = MERGE(0._JPRB, PMSAMASS(JL,JK), JMOD==2 .OR. JMOD==4)
+
+    !            NNA(JL) = ZSSMASS(JL) / WNACL
+    !            NCL(JL) = NNA(JL)
+    !            NSO4(JL) = PSO4MASS(JL,JK,JMOD) / WSO4
+    !            NNA2SO4(JL) = MIN(NNA(JL)/2._JPRB, NSO4(JL))
+    !            NNA(JL) = NNA(JL) - 2._JPRB*NNA2SO4(JL)
+    !            NNACL(JL) = MIN(NCL(JL), NNA(JL))
+    !            NCL(JL) = NNACL(JL)
+    !            NH2SO4(JL) = NSO4(JL) - NNA2SO4(JL)
+
+    !            IF (ZVOL(JL) .GE. ZEPS) THEN !eehol: total volume per mode need to be above treshold to avoid div by zero
+    !               !---mode kappa = volume-weighted sum of component kappa's
+    !               ZKAPPA(JL,JK,JMOD) = ( (Kap_ss * NNACL(JL) * WNACL / (DNACL*1.E3_JPRB)) + &
+    !                     & (Kap_na2so4 * NNA2SO4(JL) * WNA2SO4 / (DNA2SO4*1.E3_JPRB)) + &
+    !                     & (Kap_su * NH2SO4(JL) * WH2SO4 / (DH2SO4*1.E3_JPRB)) + &
+    !                     & (Kap_bc * PBCMASS(JL,JK,JMOD) / (DBC*1.E3_JPRB))       + &
+    !                     & (Kap_pom * POMMASS(JL,JK,JMOD) / (DOC*1.E3_JPRB))       + &
+    !                     & (Kap_du * ZDUMASS(JL) / (DDUST*1.E3_JPRB)) + &
+    !                     & (Kap_no3 * ZNO3MASS(JL) * NH4NO3_FACTOR / (DNH4NO3*1.E3_JPRB)) + &
+    !                     & (Kap_msa * ZMSAMASS(JL) / (DMSA*1.E3_JPRB)) )   / &
+    !                     & ZVOL(JL)
+
+    !               !---defensive step: minimum kappa to avoid divide by zero errors
+    !               ZKAPPA(JL,JK,JMOD) = MAX(ZKAPPA(JL,JK,JMOD), 0.04_JPRB)
+    !               ZKAPPA(JL,JK,JMOD) = MIN(ZKAPPA(JL,JK,JMOD), 1.2_JPRB)
+    !             ELSE
+    !               ZKAPPA(JL,JK,JMOD) = 0.04_JPRB  ! if total volume per mode is too small, use minimum kappa
+    !             END IF
+    !         END IF
+    !       END DO
+    !    END DO
+    ! END DO
+
+
+    !--- 1) Per-mode aerosol calculations:
+    !    Calculate aerosol properties at all model levels,
+    !    independently of cloud presence and temperature.
+    !    Ignore nucleation mode (mode 1).
+
     DO JMOD=2, NSOL
        DO JK=KTDIA,KLEV
           DO JL=KIDIA,KFDIA
-            IF (LCLOUD(JL,JK).AND.PT(JL,JK).GE.(273.15_JPRB-35.0_JPRB)) THEN
-            
-               !---total volume per mode [m-3 / kg(air)], used for kappa calculation
-               ZVOL(JL) = Z4PIOVER3 * PAERONUM(JL,JK,JMOD) *   &
-                        & (CMR2RAM(JMOD)*PRDRY(JL,JK,JMOD))**3 
 
-               !--- Number per unit volume [# m-3] for each mode:
-               ZN(JL,JK,JMOD) = PAERONUM(JL,JK,JMOD)*PRHO(JL,JK)
+             !---total volume per mode [m-3 / kg(air)],
+             !   used for kappa calculation
+             ZVOL(JL) = Z4PIOVER3 * PAERONUM(JL,JK,JMOD) * &
+                        (CMR2RAM(JMOD)*PRDRY(JL,JK,JMOD))**3
 
-               !---sea salt and dust do not exist in mode 2:
-               ZSSMASS(JL) = MERGE(0._JPRB, PSSMASS(JL,JK,JMOD), JMOD==2)
-               ZDUMASS(JL) = MERGE(0._JPRB, PDUMASS(JL,JK,JMOD), JMOD==2)
+             !---Number per unit volume [# m-3] for each mode
+             ZN(JL,JK,JMOD) = PAERONUM(JL,JK,JMOD)*PRHO(JL,JK)
 
-               !---ammonium-nitrate and MSA do not exit in mode 2 and 4:
-               ZNO3MASS(JL) = MERGE(0._JPRB, PNO3MASS(JL,JK), JMOD==2 .OR. JMOD==4)
-               ZMSAMASS(JL) = MERGE(0._JPRB, PMSAMASS(JL,JK), JMOD==2 .OR. JMOD==4)
+             !---Sea salt and dust do not exist in mode 2
+             ZSSMASS(JL) = MERGE(0._JPRB, PSSMASS(JL,JK,JMOD), JMOD==2)
+             ZDUMASS(JL) = MERGE(0._JPRB, PDUMASS(JL,JK,JMOD), JMOD==2)
 
-               NNA(JL) = ZSSMASS(JL) / WNACL
-               NCL(JL) = NNA(JL)
-               NSO4(JL) = PSO4MASS(JL,JK,JMOD) / WSO4
-               NNA2SO4(JL) = MIN(NNA(JL)/2._JPRB, NSO4(JL))
-               NNA(JL) = NNA(JL) - 2._JPRB*NNA2SO4(JL)
-               NNACL(JL) = MIN(NCL(JL), NNA(JL))
-               NCL(JL) = NNACL(JL)
-               NH2SO4(JL) = NSO4(JL) - NNA2SO4(JL)
+             !---Ammonium nitrate and MSA do not exist in modes 2 and 4
+             ZNO3MASS(JL) = MERGE(0._JPRB, PNO3MASS(JL,JK), JMOD==2 .OR. JMOD==4)
+             ZMSAMASS(JL) = MERGE(0._JPRB, PMSAMASS(JL,JK), JMOD==2 .OR. JMOD==4)
 
-               IF (ZVOL(JL) .GE. ZEPS) THEN !eehol: total volume per mode need to be above treshold to avoid div by zero
-                  !---mode kappa = volume-weighted sum of component kappa's
-                  ZKAPPA(JL,JK,JMOD) = ( (Kap_ss * NNACL(JL) * WNACL / (DNACL*1.E3_JPRB)) + &
-                        & (Kap_na2so4 * NNA2SO4(JL) * WNA2SO4 / (DNA2SO4*1.E3_JPRB)) + &
-                        & (Kap_su * NH2SO4(JL) * WH2SO4 / (DH2SO4*1.E3_JPRB)) + &
-                        & (Kap_bc * PBCMASS(JL,JK,JMOD) / (DBC*1.E3_JPRB))       + &
-                        & (Kap_pom * POMMASS(JL,JK,JMOD) / (DOC*1.E3_JPRB))       + &
-                        & (Kap_du * ZDUMASS(JL) / (DDUST*1.E3_JPRB)) + &
-                        & (Kap_no3 * ZNO3MASS(JL) * NH4NO3_FACTOR / (DNH4NO3*1.E3_JPRB)) + &
-                        & (Kap_msa * ZMSAMASS(JL) / (DMSA*1.E3_JPRB)) )   / &
-                        & ZVOL(JL)
+             NNA(JL) = ZSSMASS(JL) / WNACL
+             NCL(JL) = NNA(JL)
+             NSO4(JL) = PSO4MASS(JL,JK,JMOD) / WSO4
+             NNA2SO4(JL) = MIN(NNA(JL)/2._JPRB, NSO4(JL))
+             NNA(JL) = NNA(JL) - 2._JPRB*NNA2SO4(JL)
+             NNACL(JL) = MIN(NCL(JL), NNA(JL))
+             NCL(JL) = NNACL(JL)
+             NH2SO4(JL) = NSO4(JL) - NNA2SO4(JL)
 
-                  !---defensive step: minimum kappa to avoid divide by zero errors
-                  ZKAPPA(JL,JK,JMOD) = MAX(ZKAPPA(JL,JK,JMOD), 0.04_JPRB)
-                  ZKAPPA(JL,JK,JMOD) = MIN(ZKAPPA(JL,JK,JMOD), 1.2_JPRB)
-                ELSE
-                  ZKAPPA(JL,JK,JMOD) = 0.04_JPRB  ! if total volume per mode is too small, use minimum kappa
-                END IF
-            END IF
+             IF (ZVOL(JL) .GE. ZEPS) THEN
+                !---Mode kappa = volume-weighted sum of component kappas
+                ZKAPPA(JL,JK,JMOD) = ( &
+                     (Kap_ss * NNACL(JL) * WNACL / (DNACL*1.E3_JPRB)) + &
+                     (Kap_na2so4 * NNA2SO4(JL) * WNA2SO4 / (DNA2SO4*1.E3_JPRB)) + &
+                     (Kap_su * NH2SO4(JL) * WH2SO4 / (DH2SO4*1.E3_JPRB)) + &
+                     (Kap_bc * PBCMASS(JL,JK,JMOD) / (DBC*1.E3_JPRB)) + &
+                     (Kap_pom * POMMASS(JL,JK,JMOD) / (DOC*1.E3_JPRB)) + &
+                     (Kap_du * ZDUMASS(JL) / (DDUST*1.E3_JPRB)) + &
+                     (Kap_no3 * ZNO3MASS(JL) * NH4NO3_FACTOR / (DNH4NO3*1.E3_JPRB)) + &
+                     (Kap_msa * ZMSAMASS(JL) / (DMSA*1.E3_JPRB)) ) / ZVOL(JL)
+
+                !---Defensive limits on kappa
+                ZKAPPA(JL,JK,JMOD) = MAX(ZKAPPA(JL,JK,JMOD), 0.04_JPRB)
+                ZKAPPA(JL,JK,JMOD) = MIN(ZKAPPA(JL,JK,JMOD), 1.2_JPRB)
+             ELSE
+                !---If total volume is too small, use minimum kappa
+                ZKAPPA(JL,JK,JMOD) = 0.04_JPRB
+             END IF
+
           END DO
        END DO
     END DO
+    !>>>mirfan
 
-    !--- 2) Calculate maximum supersaturation and cloud droplet number concentration, 
+    !--- 2) Calculate maximum supersaturation and cloud droplet number concentration,
     !       averaged over the updraft velocity PDF
 
-    DO JK=KTDIA, KLEV
+    ! DO JK=KTDIA, KLEV
+    !    DO JL=KIDIA,KFDIA
+    !       IF (LCLOUD(JL,JK).AND.PT(JL,JK).GE.(273.15_JPRB-35.0_JPRB)) THEN
+
+    !         DO JMOD=2,NSOL
+    !         !Shift mode index
+    !            MODEI(JMOD-1) = 1                                ! Kohler mode
+    !            TPI(JMOD-1) = PAERONUM(JL,JK,JMOD) * PRHO(JL,JK) ! Number concentration (#/m3)
+    !            DPGI(JMOD-1) = 2._JPRB * PRDRY(JL,JK,JMOD)       ! Modal diameter (m)
+    !            SIGI(JMOD-1) = SIGMA(JMOD)                       ! Geometric dispersion (sigma_g)
+    !            AKKI(JMOD-1) = ZKAPPA(JL,JK,JMOD)                ! Hygroscopicity parameter (kappa)
+    !         END DO
+    !         TPARC = PT(JL,JK) ! Temperature (K)
+    !         PPARC = PAP(JL,JK) ! Pressure (Pa)
+
+    !         !eehol: any numb con, diam to be over threshold
+    !         IF ( ANY(TPI(:) .GE. ZEPS) .AND. ANY(DPGI(:) .GE. 1e-9_JPRB) ) THEN
+
+
+    !            ! Convert aerosol data into CCN, fill BOX object
+    !            CALL CCNSPEC (TPI,DPGI,SIGI,MODEI,TPARC,PPARC,NSOL-1,AKKI,A,B,ACCOM,BOX)
+    !            !<<<mirfan
+    !            !-------------------------------------------------
+    !            ! CCN concentrations at selected supersaturations
+    !            !-------------------------------------------------
+
+    !            CALL CALC_CCN_SPECTRA(0.0005_JPRB, BOX, NCCN005)   ! 0.05 %
+    !            CALL CALC_CCN_SPECTRA(0.0010_JPRB, BOX, NCCN01 )   ! 0.1 %
+    !            CALL CALC_CCN_SPECTRA(0.0020_JPRB, BOX, NCCN02 )   ! 0.2 %
+    !            CALL CALC_CCN_SPECTRA(0.0030_JPRB, BOX, NCCN03 )   ! 0.3 %
+    !            CALL CALC_CCN_SPECTRA(0.0050_JPRB, BOX, NCCN05 )   ! 0.5 %
+    !            CALL CALC_CCN_SPECTRA(0.0100_JPRB, BOX, NCCN1  )   ! 1.0 %
+
+
+    !            PCCN005(JL,JK) = NCCN005
+    !            PCCN01 (JL,JK) = NCCN01
+    !            PCCN02 (JL,JK) = NCCN02
+    !            PCCN03 (JL,JK) = NCCN03
+    !            PCCN05 (JL,JK) = NCCN05
+    !            PCCN1  (JL,JK) = NCCN1
+    !            ! PCCNSMAX(JL,JK) = NCCN_TEST
+    !            !>>> mirfan
+
+    !            ! xxx To be done:
+    !            ! Save CCN spectra for supersaturations:
+    !            ! S = 0.05, 0.1, 0.2, 0.3, 0.5, 1.0 %
+    !            ! New routine needs as input TPI, SG, S and returns CCN(S)
+    !            ! which needs to be put into the output as 6 3-D fields
+
+    !            !eehol: give sigma_w a value depending on the input variable
+    !            SIGW = MAX(0.1_JPRB,PSIGMA_W(JL,JK)) ! threshold sigma to min value
+
+    !            ! Calculate activated droplet number
+    !            IF (CHAR_VELOCITY) THEN
+    !              ! Use characteristic updraft velocity (m/s)
+    !              ! from Morales and Nenes (2010)
+    !              WPARC = 0.79*SIGW
+    !              ! Call activation for a single velocity
+    !              ! equal to the characteristic velocity
+    !              CALL PDFACTIV (WPARC,0._JPRB,NACT,SMAX,BOX)
+    !            ELSE
+    !              ! Call activation for velocity PDF (SIGW is non-zero)
+    !              ! with WPARC set equal to the large-scale velocity (m/s)
+    !              WPARC = ZWLARGE(JL,JK)
+    !              CALL PDFACTIV (WPARC,SIGW,NACT,SMAX,BOX)
+    !            ENDIF
+
+
+    !            ! convert CDNC to # cm-3
+    !            PCDNC(JL,JK) = 1.E-6_JPRB * NACT
+
+    !            ! convert Smax to %
+    !            PSMAX(JL,JK) = 100._JPRB * SMAX
+
+    !            !<<<mirfan
+    !            !-------------------------------------------------
+    !            ! CCN evaluated at predicted Smax
+    !            !-------------------------------------------------
+
+    !            CALL CALC_CCN_SPECTRA(SMAX, BOX, NCCN_TEST)
+
+    !            PCCNSMAX(JL,JK) = NCCN_TEST
+    !            NAER_TOTAL = SUM(TPI(:))
+
+    !            !IF (JL == KIDIA .AND. JK == KTDIA) THEN
+    !            !   WRITE(*,'("Naer=",E12.5," Smax=",E12.5," Nd=",E12.5," CCN=",E12.5)') &
+    !            !        NAER_TOTAL, &
+    !            !        SMAX, &
+    !            !        NACT, &
+    !            !        NCCN_TEST
+
+    !               !WRITE(*,'("Smax=",E12.5," Nd=",E12.5," CCN=",E12.5)') &
+    !               !     SMAX, &
+    !               !     NACT, &
+    !               !     NCCN_TEST
+
+    !            !END IF
+    !            !>>> mirfan
+    !          END IF
+    !       END IF ! LCLOUD
+    !    END DO !jl
+    ! END DO !jk
+
+
+    !--- 2) Calculate ambient CCN spectra at fixed supersaturations
+    !    and cloud activation diagnostics where liquid cloud is present.
+
+    DO JK=KTDIA,KLEV
        DO JL=KIDIA,KFDIA
-          IF (LCLOUD(JL,JK).AND.PT(JL,JK).GE.(273.15_JPRB-35.0_JPRB)) THEN
 
-            DO JMOD=2,NSOL
-            !Shift mode index
-               MODEI(JMOD-1) = 1                                ! Kohler mode
-               TPI(JMOD-1) = PAERONUM(JL,JK,JMOD) * PRHO(JL,JK) ! Number concentration (#/m3)
-               DPGI(JMOD-1) = 2._JPRB * PRDRY(JL,JK,JMOD)       ! Modal diameter (m)
-               SIGI(JMOD-1) = SIGMA(JMOD)                       ! Geometric dispersion (sigma_g)
-               AKKI(JMOD-1) = ZKAPPA(JL,JK,JMOD)                ! Hygroscopicity parameter (kappa)
-            END DO
-            TPARC = PT(JL,JK) ! Temperature (K)
-            PPARC = PAP(JL,JK) ! Pressure (Pa)
+          !---Prepare aerosol input for all grid cells
+          DO JMOD=2,NSOL
+             ! Shift mode index
+             MODEI(JMOD-1) = 1
+             TPI(JMOD-1) = PAERONUM(JL,JK,JMOD) * PRHO(JL,JK)
+             DPGI(JMOD-1) = 2._JPRB * PRDRY(JL,JK,JMOD)
+             SIGI(JMOD-1) = SIGMA(JMOD)
+             AKKI(JMOD-1) = ZKAPPA(JL,JK,JMOD)
+          END DO
 
-            !eehol: any numb con, diam to be over threshold
-            IF ( ANY(TPI(:) .GE. ZEPS) .AND. ANY(DPGI(:) .GE. 1e-9_JPRB) ) THEN
-         
-               ! Convert aerosol data into CCN, fill BOX object
-               CALL CCNSPEC (TPI,DPGI,SIGI,MODEI,TPARC,PPARC,NSOL-1,AKKI,A,B,ACCOM,BOX) 
+          TPARC = PT(JL,JK)
+          PPARC = PAP(JL,JK)
 
-               ! xxx To be done:
-               ! Save CCN spectra for supersaturations:
-               ! S = 0.05, 0.1, 0.2, 0.3, 0.5, 1.0 %
-               ! New routine needs as input TPI, SG, S and returns CCN(S)
-               ! which needs to be put into the output as 6 3-D fields
+          !---Check that aerosol number and diameter are valid
+          IF (ANY(TPI(:) .GE. ZEPS) .AND. ANY(DPGI(:) .GE. 1.E-9_JPRB)) THEN
 
-               !eehol: give sigma_w a value depending on the input variable
-               SIGW = MAX(0.1_JPRB,PSIGMA_W(JL,JK)) ! threshold sigma to min value
+             ! Convert aerosol data into CCN and fill BOX object
+             CALL CCNSPEC(TPI,DPGI,SIGI,MODEI,TPARC,PPARC,NSOL-1,AKKI,A,B,ACCOM,BOX)
 
-               ! Calculate activated droplet number
-               IF (CHAR_VELOCITY) THEN
-                 ! Use characteristic updraft velocity (m/s)
-                 ! from Morales and Nenes (2010)
-                 WPARC = 0.79*SIGW
-                 ! Call activation for a single velocity
-                 ! equal to the characteristic velocity
-                 CALL PDFACTIV (WPARC,0._JPRB,NACT,SMAX,BOX) 
-               ELSE
-                 ! Call activation for velocity PDF (SIGW is non-zero)
-                 ! with WPARC set equal to the large-scale velocity (m/s)
-                 WPARC = ZWLARGE(JL,JK)
-                 CALL PDFACTIV (WPARC,SIGW,NACT,SMAX,BOX)
-               ENDIF
+             !-------------------------------------------------
+             ! Ambient CCN concentrations at fixed supersaturations
+             !-------------------------------------------------
+             CALL CALC_CCN_SPECTRA(0.0005_JPRB, BOX, NCCN005) ! 0.05 %
+             CALL CALC_CCN_SPECTRA(0.0010_JPRB, BOX, NCCN01)  ! 0.1 %
+             CALL CALC_CCN_SPECTRA(0.0020_JPRB, BOX, NCCN02)  ! 0.2 %
+             CALL CALC_CCN_SPECTRA(0.0030_JPRB, BOX, NCCN03)  ! 0.3 %
+             CALL CALC_CCN_SPECTRA(0.0050_JPRB, BOX, NCCN05)  ! 0.5 %
+             CALL CALC_CCN_SPECTRA(0.0100_JPRB, BOX, NCCN1)   ! 1.0 %
 
-               ! convert CDNC to # cm-3
-               PCDNC(JL,JK) = 1.E-6_JPRB * NACT
+             PCCN005(JL,JK) = NCCN005
+             PCCN01(JL,JK)  = NCCN01
+             PCCN02(JL,JK)  = NCCN02
+             PCCN03(JL,JK)  = NCCN03
+             PCCN05(JL,JK)  = NCCN05
+             PCCN1(JL,JK)   = NCCN1
 
-               ! convert Smax to %
-               PSMAX(JL,JK) = 100._JPRB * SMAX
-             END IF
-          END IF ! LCLOUD
-       END DO !jl
-    END DO !jk
+             !-------------------------------------------------
+             ! Cloud activation diagnostics
+             ! Retain original cloud and temperature conditions
+             !-------------------------------------------------
+             IF (LCLOUD(JL,JK) .AND. &
+                 PT(JL,JK) .GE. (273.15_JPRB-35.0_JPRB)) THEN
+
+                ! Give sigma_w a value depending on the input variable
+                SIGW = MAX(0.1_JPRB,PSIGMA_W(JL,JK))
+
+                ! Calculate activated droplet number
+                IF (CHAR_VELOCITY) THEN
+                   ! Use characteristic updraft velocity (m/s)
+                   WPARC = 0.79*SIGW
+                   CALL PDFACTIV(WPARC,0._JPRB,NACT,SMAX,BOX)
+                ELSE
+                   ! Use velocity PDF
+                   WPARC = ZWLARGE(JL,JK)
+                   CALL PDFACTIV(WPARC,SIGW,NACT,SMAX,BOX)
+                END IF
+
+                ! Convert CDNC to # cm-3
+                PCDNC(JL,JK) = 1.E-6_JPRB * NACT
+
+                ! Convert Smax to %
+                PSMAX(JL,JK) = 100._JPRB * SMAX
+
+                !-------------------------------------------------
+                ! CCN evaluated at predicted Smax
+                !-------------------------------------------------
+                CALL CALC_CCN_SPECTRA(SMAX,BOX,NCCN_TEST)
+                PCCNSMAX(JL,JK) = NCCN_TEST
+
+             END IF ! LCLOUD and temperature condition
+
+          END IF ! valid aerosol input
+
+       END DO ! JL
+    END DO ! JK
+!>>>mirfan
 
     IF (LHOOK) CALL DR_HOOK('YOE_AER_ACTIV.AER_ACTIV_MORALES_NENES_FULL',1,ZHOOK_HANDLE)
 
-  END SUBROUTINE AER_ACTIV_MORALES_NENES_FULL 
+  END SUBROUTINE AER_ACTIV_MORALES_NENES_FULL
 
 
 
@@ -619,7 +920,7 @@ CONTAINS
                                & PNO3MASS, PMSAMASS)
 
     !---inherited functions, types, variables and constants
-    USE YOMCST,              ONLY: RPI 
+    USE YOMCST,              ONLY: RPI
     USE TM5M7_DATA,          ONLY: NSOL
 
     !---aerosols variables and indices
@@ -635,15 +936,15 @@ CONTAINS
                                 IDUAS,  IDUCS,  IDUAI,  IDUCI
 
     !USE YOERAD,              ONLY: LCMIP6_PI_AEROSOLS, NRADFR
-    !USE YOE_AERO_M7_DATA 
-    !USE YOE_PI_AERO         
+    !USE YOE_AERO_M7_DATA
+    !USE YOE_PI_AERO
     !USE YOMCT3,              ONLY: NSTEP
 
     IMPLICIT NONE
 
     !---subroutine interface
     !   *GET_HAMM7_AERO_PROP* is called from AER_ACTIV before the activation calculations
-    !   
+    !
     !   INPUT:
     INTEGER(KIND=JPIM), INTENT(IN) :: KIDIA   ! beginning of horizontal block
     INTEGER(KIND=JPIM), INTENT(IN) :: KFDIA   ! end of horizontal block
@@ -655,7 +956,7 @@ CONTAINS
 
     LOGICAL, INTENT(IN) :: LMODE              ! Per-mode data requested
     LOGICAL, INTENT(IN) :: LBULK              ! Bulk aerosol masses requested
-    
+
     REAL(KIND=JPRB), INTENT(IN)    :: PAPH(KLON,KLEV+1)      ! half-level pressure
     REAL(KIND=JPRB), INTENT(IN)    :: PGELAM(KLON)           ! longitude
     REAL(KIND=JPRB), INTENT(IN)    :: PGEMU(KLON)            ! sine of latitude
@@ -693,21 +994,21 @@ CONTAINS
     IF (LMODE) THEN
       DO JK=KTDIA,KLEV
          DO JL=KIDIA,KFDIA
-            
+
             !---nucleation mode is ignored
 
             !---Aitken soluble mode: SU, OM, BC
             PSO4MASS(JL,JK,2) = PXTM1(JL,JK,AEROCOMP(ISO4KS)%IDT) !SO4 Ait sol
             POMMASS(JL,JK,2)  = PXTM1(JL,JK,AEROCOMP(IOCKS)%IDT)  !OC Ait sol
             PBCMASS(JL,JK,2)  = PXTM1(JL,JK,AEROCOMP(IBCKS)%IDT)  !BC Ait sol
-            
+
             !---accumulation soluble mode: SU, OM, BC, SS, DU
             PSO4MASS(JL,JK,3) = PXTM1(JL,JK,AEROCOMP(ISO4AS)%IDT) !SO4 acc sol
             POMMASS(JL,JK,3)  = PXTM1(JL,JK,AEROCOMP(IOCAS)%IDT)  !OC acc sol
             PBCMASS(JL,JK,3)  = PXTM1(JL,JK,AEROCOMP(IBCAS)%IDT)  !BC acc sol
             PSSMASS(JL,JK,3)  = PXTM1(JL,JK,AEROCOMP(ISSAS)%IDT)  !SS acc sol
             PDUMASS(JL,JK,3)  = PXTM1(JL,JK,AEROCOMP(IDUAS)%IDT)  !DU acc sol
-            
+
             !---coarse soluble mode: SU, OM, BC, SS, DU
             PSO4MASS(JL,JK,4) = PXTM1(JL,JK,AEROCOMP(ISO4CS)%IDT) !SO4 coa sol
             POMMASS(JL,JK,4)  = PXTM1(JL,JK,AEROCOMP(IOCCS)%IDT)  !OC coa sol
@@ -741,7 +1042,7 @@ CONTAINS
                             & PBCMASS(JL,JK,3) + &
                             & PBCMASS(JL,JK,4)
              PSSBULK(JL,JK) = PSSMASS(JL,JK,3) + &
-                            & PSSMASS(JL,JK,4) 
+                            & PSSMASS(JL,JK,4)
              PDUBULK(JL,JK) = PDUMASS(JL,JK,3) + &
                             & PDUMASS(JL,JK,4)
           END DO
@@ -758,9 +1059,9 @@ CONTAINS
   SUBROUTINE ICE_CLOUD_PROP(KIDIA, KFDIA, KLON, KLEV, PT, PRHO, PI, PA, PAP, &
                          &  PQSAT, PSO4MASS, PBCMASS, PDUMASS, PGFL, YDMODEL, PRE_ICE, PICNC)
 
-    ! This subroutine is mainly a copy/paste of the ice phase microphysics 
-    ! implemented in the subroutine aer_cld.F90 
- 
+    ! This subroutine is mainly a copy/paste of the ice phase microphysics
+    ! implemented in the subroutine aer_cld.F90
+
     !---inherited functions, types, variables and constants
     USE YOMCST,              ONLY: RPI, RTT, RETV, RLSTT, RLVTT
     !USE YOECLDP,             ONLY: RNICE, PPRHO_ICE, RCLDMAX
@@ -778,8 +1079,8 @@ CONTAINS
     IMPLICIT NONE
 
     !---subroutine interface
-    !   *ICE_CLD_PROP* is called from AER_ACTIV 
-    !   
+    !   *ICE_CLD_PROP* is called from AER_ACTIV
+    !
     !   Input:
     TYPE(MODEL),        INTENT(IN) :: YDMODEL
     INTEGER(KIND=JPIM), INTENT(IN) :: KIDIA
@@ -790,23 +1091,23 @@ CONTAINS
     REAL(KIND=JPRB), INTENT(IN)    :: PT(KLON,KLEV)
     REAL(KIND=JPRB), INTENT(IN)    :: PRHO(KLON,KLEV)
     REAL(KIND=JPRB), INTENT(IN)    :: PI(KLON,KLEV)
-    REAL(KIND=JPRB), INTENT(IN)    :: PA(KLON,KLEV)    
+    REAL(KIND=JPRB), INTENT(IN)    :: PA(KLON,KLEV)
     REAL(KIND=JPRB), INTENT(IN)    :: PAP(KLON,KLEV)
     REAL(KIND=JPRB), INTENT(IN)    :: PQSAT(KLON,KLEV)
     REAL(KIND=JPRB), INTENT(IN)    :: PSO4MASS(KLON,KLEV)
     REAL(KIND=JPRB), INTENT(IN)    :: PBCMASS(KLON,KLEV)
     REAL(KIND=JPRB), INTENT(IN)    :: PDUMASS(KLON,KLEV)
-    
+
     !   Input and output:
     REAL(KIND=JPRB), INTENT(INOUT) :: PGFL(KLON,KLEV,YDMODEL%YRML_GCONF%YGFL%NDIM)
     REAL(KIND=JPRB), INTENT(INOUT) :: PICNC(KLON,KLEV)
     REAL(KIND=JPRB), INTENT(INOUT) :: PRE_ICE(KLON,KLEV)
-    
-    
+
+
     !---local data
     INTEGER(KIND=JPIM) :: JL,JK
-    
-    REAL(KIND=JPRB)    :: ZICENUCLEI 
+
+    REAL(KIND=JPRB)    :: ZICENUCLEI
     REAL(KIND=JPRB)    :: ZICNC
     REAL(KIND=JPRB)    :: ZRE_ICE
     REAL(KIND=JPRB)    :: ZQS        ! saturation
@@ -830,7 +1131,7 @@ CONTAINS
     REAL(KIND=JPRB)    :: ZZEPSEC
     REAL(KIND=JPHOOK)  :: ZHOOK_HANDLE
 
-    
+
     !---executable procedure
     IF (LHOOK) CALL DR_HOOK('ICE_CLD_PROP', 0, ZHOOK_HANDLE)
     ASSOCIATE(YGFL=>YDMODEL%YRML_GCONF%YGFL,YDECLDP=>YDMODEL%YRML_PHY_EC%YRECLDP)
@@ -842,11 +1143,11 @@ CONTAINS
 
     ! Table of column/annual mean mass of aerosol
     ! converted to microgram per m**3
-    ! ZMAERMEAN_SO4=1.02E-09_JPRB*1.E9_JPRB 
+    ! ZMAERMEAN_SO4=1.02E-09_JPRB*1.E9_JPRB
     ZMAERMEAN_SO4=0._JPRB
-    ! ZMAERMEAN_SS=2.12E-10_JPRB*1.E9_JPRB 
-    ZMAERMEAN_DU=1.01E-09_JPRB*1.E9_JPRB 
-    ZMAERMEAN_BC=3.05E-11_JPRB*1.E9_JPRB 
+    ! ZMAERMEAN_SS=2.12E-10_JPRB*1.E9_JPRB
+    ZMAERMEAN_DU=1.01E-09_JPRB*1.E9_JPRB
+    ZMAERMEAN_BC=3.05E-11_JPRB*1.E9_JPRB
 
     ZZEPSEC=1.E-10_JPRB
 
@@ -859,7 +1160,7 @@ CONTAINS
        DO JL=KIDIA,KFDIA
 
           !---aerosol masses in ug m-3
-          ! ZSO4MASS = PSO4MASS(JL,JK)*PRHO(JL,JK)*1.E9_JPRB 
+          ! ZSO4MASS = PSO4MASS(JL,JK)*PRHO(JL,JK)*1.E9_JPRB
           ZSO4MASS = 0._JPRB
           ZBCMASS = PBCMASS(JL,JK)*PRHO(JL,JK)*1.E9_JPRB
           ZDUMASS = PDUMASS(JL,JK)*PRHO(JL,JK)*1.E9_JPRB
@@ -868,11 +1169,11 @@ CONTAINS
           ! Demott et al. Ice SS=55% or Meyers et al. 1992 JAS, ISS=25%
           ! In a prognostic scheme this will be function of clear sky humidity
 
-          ! By relating IN to Aerosol mass we are assuming that the mode of the 
+          ! By relating IN to Aerosol mass we are assuming that the mode of the
           ! Aerosol size distribution lies in the accumulation or coarse mode
 
           ! The relationship will implicitly introduce the exponential height
-          ! dependence that Sassen (1992) and K and Curry (1998) explicitly 
+          ! dependence that Sassen (1992) and K and Curry (1998) explicitly
           ! introduced to their parameterizations.
 
           ZICENUCLEI=0.01_JPRB*&
@@ -884,7 +1185,7 @@ CONTAINS
           ZTEMPC=PT(JL,JK)-RTT
 
           ! Re form for ice crystals from Liou and Oort 1994
-          ! used to derive Re(ice) as in Lohmann JC 2002 
+          ! used to derive Re(ice) as in Lohmann JC 2002
           ZNICEHOMO=0.0_JPRB
           ZRE_ICE=0.5_JPRB*(326.3_JPRB+ZTEMPC* &
                & (12.42_JPRB + ZTEMPC*(0.197_JPRB + ZTEMPC*0.0012_JPRB)))
@@ -904,7 +1205,7 @@ CONTAINS
 
           IF (PT(JL,JK)<238._JPRB .AND. PI(JL,JK)>ZZEPSEC) THEN
              ZS0=1.3_JPRB
-             ZSCRITHOMO=2.349_JPRB-PT(JL,JK)/259.0_JPRB !ren form of Koop 2000 
+             ZSCRITHOMO=2.349_JPRB-PT(JL,JK)/259.0_JPRB !ren form of Koop 2000
              ZSVP=MAX(ZZEPSEC,ZQS*PAP(JL,JK)/0.622_JPRB)
 
              ! Klaus Gierens critical ice nuclei: Gierens (2003)
@@ -912,14 +1213,14 @@ CONTAINS
                   &*(ZWTOT**1.5_JPRB)*PAP(JL,JK)**1.5_JPRB/&
                   &(PT(JL,JK)**5.415_JPRB*(1.5_JPRB*ZSVP)**0.5_JPRB*(ZSCRITHOMO-ZS0)**0.75_JPRB)
              ZNCRIT_GIERENS=ZNCRIT_GIERENS/1.E6_JPRB ! cm**-3
-             
+
              ! Ren and Mackensie QJRMS 2005 critical ice nuclei
              ZNCRIT_REN=5.4E10_JPRB*(ZWTOT**1.5_JPRB)*PAP(JL,JK)**1.5_JPRB*&
                   & (ZSCRITHOMO/(ZSCRITHOMO-1.0_JPRB))**1.5_JPRB/ &
                   & (PT(JL,JK)**5.415_JPRB*(1.5_JPRB*ZSVP)**0.5_JPRB)
              ZNCRIT_REN=ZNCRIT_REN/1.E6_JPRB ! cm**-3
-             
-             ! from Re derive the number concentration - here ice density is 900 kg/m**3 
+
+             ! from Re derive the number concentration - here ice density is 900 kg/m**3
              ! Re is in microns, 1e18 factor
              ZCLD=PI(JL,JK)/MAX(PA(JL,JK),ZZEPSEC)
              ZCLD=MIN(MAX(ZCLD,0.0_JPRB),RCLDMAX)
@@ -927,20 +1228,23 @@ CONTAINS
                 ZNICEHOMO=0.75_JPRB*PRHO(JL,JK)*ZCLD/(RPI*ZRHO_ICE*1.0E-18_JPRB*ZRE_ICE**3.0_JPRB)
              ENDIF
              ZNICEHOMO = ZNICEHOMO/1.E6_JPRB ! cm**-3
-             
+
              ! following Ren and Mackensie, 2005, linearly interpolate to get Ice number
              IF (ZICENUCLEI<ZNCRIT_REN) THEN
                 ZICNC =  ZICENUCLEI+(1.0_JPRB-ZICENUCLEI/ZNCRIT_REN)*ZNICEHOMO
              ELSE
-                ZICNC = ZICENUCLEI 
+                ZICNC = ZICENUCLEI
              ENDIF
-             
-             !---why is this recalculated here ? 
-             ZRE_ICE=(0.75_JPRB*PRHO(JL,JK)*ZCLD/(RPI*ZRHO_ICE*1.E6_JPRB*ZICNC))**(1.0_JPRB/3.0_JPRB) ! [m]
-             ZRE_ICE=ZRE_ICE*1.E6_JPRB ! [um]
+
+             !---why is this recalculated here ?
+             ZRE_ICE=(0.75_JPRB*PRHO(JL,JK)*ZCLD/(RPI*ZRHO_ICE*1.E6_JPRB*ZICNC))**(1.0_JPRB/3.0_JPRB)
+             ZRE_ICE=ZRE_ICE*1.E6_JPRB
 
              PICNC(JL,JK) = ZICNC ! [cm-3]
              PRE_ICE(JL,JK) = ZRE_ICE ! [um]
+
+             !PGFL(JL,JK,YRE_ICE%MP9_PH) = ZRE_ICE
+             !PGFL(JL,JK,YRE_ICE%MP9_PH) = 1.E-6_JPRB*ZRE_ICE !eehol add to PGFL in meters (convert from um to m)
           ENDIF
        ENDDO
     ENDDO
