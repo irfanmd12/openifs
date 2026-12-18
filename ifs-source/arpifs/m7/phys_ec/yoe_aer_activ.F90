@@ -536,7 +536,7 @@ CONTAINS
     REAL(KIND=JPRB) :: NCCN05    ! CCN concentration at S = 0.5  %
     REAL(KIND=JPRB) :: NCCN1     ! CCN concentration at S = 1.0  %
     !Temporary variable for CCN(Smax) consistency test
-    REAL(KIND=JPRB) :: NCCN_TEST
+    REAL(KIND=JPRB) :: NCCN_SMAX
     REAL(KIND=JPRB) :: NAER_TOTAL
     !>>> mirfan
 
@@ -601,61 +601,6 @@ CONTAINS
     !---miscellaneous
     Z4PIOVER3 = 4._JPRB*RPI/3._JPRB
 
-    !---per-mode calculations:
-    !   soluble mode number and critical supersaturation, ignore nucleation mode (mode 1)
-    !<<<mirfan
-    ! DO JMOD=2, NSOL
-    !    DO JK=KTDIA,KLEV
-    !       DO JL=KIDIA,KFDIA
-    !         IF (LCLOUD(JL,JK).AND.PT(JL,JK).GE.(273.15_JPRB-35.0_JPRB)) THEN
-
-    !            !---total volume per mode [m-3 / kg(air)], used for kappa calculation
-    !            ZVOL(JL) = Z4PIOVER3 * PAERONUM(JL,JK,JMOD) *   &
-    !                     & (CMR2RAM(JMOD)*PRDRY(JL,JK,JMOD))**3
-
-    !            !--- Number per unit volume [# m-3] for each mode:
-    !            ZN(JL,JK,JMOD) = PAERONUM(JL,JK,JMOD)*PRHO(JL,JK)
-
-    !            !---sea salt and dust do not exist in mode 2:
-    !            ZSSMASS(JL) = MERGE(0._JPRB, PSSMASS(JL,JK,JMOD), JMOD==2)
-    !            ZDUMASS(JL) = MERGE(0._JPRB, PDUMASS(JL,JK,JMOD), JMOD==2)
-
-    !            !---ammonium-nitrate and MSA do not exit in mode 2 and 4:
-    !            ZNO3MASS(JL) = MERGE(0._JPRB, PNO3MASS(JL,JK), JMOD==2 .OR. JMOD==4)
-    !            ZMSAMASS(JL) = MERGE(0._JPRB, PMSAMASS(JL,JK), JMOD==2 .OR. JMOD==4)
-
-    !            NNA(JL) = ZSSMASS(JL) / WNACL
-    !            NCL(JL) = NNA(JL)
-    !            NSO4(JL) = PSO4MASS(JL,JK,JMOD) / WSO4
-    !            NNA2SO4(JL) = MIN(NNA(JL)/2._JPRB, NSO4(JL))
-    !            NNA(JL) = NNA(JL) - 2._JPRB*NNA2SO4(JL)
-    !            NNACL(JL) = MIN(NCL(JL), NNA(JL))
-    !            NCL(JL) = NNACL(JL)
-    !            NH2SO4(JL) = NSO4(JL) - NNA2SO4(JL)
-
-    !            IF (ZVOL(JL) .GE. ZEPS) THEN !eehol: total volume per mode need to be above treshold to avoid div by zero
-    !               !---mode kappa = volume-weighted sum of component kappa's
-    !               ZKAPPA(JL,JK,JMOD) = ( (Kap_ss * NNACL(JL) * WNACL / (DNACL*1.E3_JPRB)) + &
-    !                     & (Kap_na2so4 * NNA2SO4(JL) * WNA2SO4 / (DNA2SO4*1.E3_JPRB)) + &
-    !                     & (Kap_su * NH2SO4(JL) * WH2SO4 / (DH2SO4*1.E3_JPRB)) + &
-    !                     & (Kap_bc * PBCMASS(JL,JK,JMOD) / (DBC*1.E3_JPRB))       + &
-    !                     & (Kap_pom * POMMASS(JL,JK,JMOD) / (DOC*1.E3_JPRB))       + &
-    !                     & (Kap_du * ZDUMASS(JL) / (DDUST*1.E3_JPRB)) + &
-    !                     & (Kap_no3 * ZNO3MASS(JL) * NH4NO3_FACTOR / (DNH4NO3*1.E3_JPRB)) + &
-    !                     & (Kap_msa * ZMSAMASS(JL) / (DMSA*1.E3_JPRB)) )   / &
-    !                     & ZVOL(JL)
-
-    !               !---defensive step: minimum kappa to avoid divide by zero errors
-    !               ZKAPPA(JL,JK,JMOD) = MAX(ZKAPPA(JL,JK,JMOD), 0.04_JPRB)
-    !               ZKAPPA(JL,JK,JMOD) = MIN(ZKAPPA(JL,JK,JMOD), 1.2_JPRB)
-    !             ELSE
-    !               ZKAPPA(JL,JK,JMOD) = 0.04_JPRB  ! if total volume per mode is too small, use minimum kappa
-    !             END IF
-    !         END IF
-    !       END DO
-    !    END DO
-    ! END DO
-
 
     !--- 1) Per-mode aerosol calculations:
     !    Calculate aerosol properties at all model levels,
@@ -716,111 +661,6 @@ CONTAINS
     END DO
     !>>>mirfan
 
-    !--- 2) Calculate maximum supersaturation and cloud droplet number concentration,
-    !       averaged over the updraft velocity PDF
-
-    ! DO JK=KTDIA, KLEV
-    !    DO JL=KIDIA,KFDIA
-    !       IF (LCLOUD(JL,JK).AND.PT(JL,JK).GE.(273.15_JPRB-35.0_JPRB)) THEN
-
-    !         DO JMOD=2,NSOL
-    !         !Shift mode index
-    !            MODEI(JMOD-1) = 1                                ! Kohler mode
-    !            TPI(JMOD-1) = PAERONUM(JL,JK,JMOD) * PRHO(JL,JK) ! Number concentration (#/m3)
-    !            DPGI(JMOD-1) = 2._JPRB * PRDRY(JL,JK,JMOD)       ! Modal diameter (m)
-    !            SIGI(JMOD-1) = SIGMA(JMOD)                       ! Geometric dispersion (sigma_g)
-    !            AKKI(JMOD-1) = ZKAPPA(JL,JK,JMOD)                ! Hygroscopicity parameter (kappa)
-    !         END DO
-    !         TPARC = PT(JL,JK) ! Temperature (K)
-    !         PPARC = PAP(JL,JK) ! Pressure (Pa)
-
-    !         !eehol: any numb con, diam to be over threshold
-    !         IF ( ANY(TPI(:) .GE. ZEPS) .AND. ANY(DPGI(:) .GE. 1e-9_JPRB) ) THEN
-
-
-    !            ! Convert aerosol data into CCN, fill BOX object
-    !            CALL CCNSPEC (TPI,DPGI,SIGI,MODEI,TPARC,PPARC,NSOL-1,AKKI,A,B,ACCOM,BOX)
-    !            !<<<mirfan
-    !            !-------------------------------------------------
-    !            ! CCN concentrations at selected supersaturations
-    !            !-------------------------------------------------
-
-    !            CALL CALC_CCN_SPECTRA(0.0005_JPRB, BOX, NCCN005)   ! 0.05 %
-    !            CALL CALC_CCN_SPECTRA(0.0010_JPRB, BOX, NCCN01 )   ! 0.1 %
-    !            CALL CALC_CCN_SPECTRA(0.0020_JPRB, BOX, NCCN02 )   ! 0.2 %
-    !            CALL CALC_CCN_SPECTRA(0.0030_JPRB, BOX, NCCN03 )   ! 0.3 %
-    !            CALL CALC_CCN_SPECTRA(0.0050_JPRB, BOX, NCCN05 )   ! 0.5 %
-    !            CALL CALC_CCN_SPECTRA(0.0100_JPRB, BOX, NCCN1  )   ! 1.0 %
-
-
-    !            PCCN005(JL,JK) = NCCN005
-    !            PCCN01 (JL,JK) = NCCN01
-    !            PCCN02 (JL,JK) = NCCN02
-    !            PCCN03 (JL,JK) = NCCN03
-    !            PCCN05 (JL,JK) = NCCN05
-    !            PCCN1  (JL,JK) = NCCN1
-    !            ! PCCNSMAX(JL,JK) = NCCN_TEST
-    !            !>>> mirfan
-
-    !            ! xxx To be done:
-    !            ! Save CCN spectra for supersaturations:
-    !            ! S = 0.05, 0.1, 0.2, 0.3, 0.5, 1.0 %
-    !            ! New routine needs as input TPI, SG, S and returns CCN(S)
-    !            ! which needs to be put into the output as 6 3-D fields
-
-    !            !eehol: give sigma_w a value depending on the input variable
-    !            SIGW = MAX(0.1_JPRB,PSIGMA_W(JL,JK)) ! threshold sigma to min value
-
-    !            ! Calculate activated droplet number
-    !            IF (CHAR_VELOCITY) THEN
-    !              ! Use characteristic updraft velocity (m/s)
-    !              ! from Morales and Nenes (2010)
-    !              WPARC = 0.79*SIGW
-    !              ! Call activation for a single velocity
-    !              ! equal to the characteristic velocity
-    !              CALL PDFACTIV (WPARC,0._JPRB,NACT,SMAX,BOX)
-    !            ELSE
-    !              ! Call activation for velocity PDF (SIGW is non-zero)
-    !              ! with WPARC set equal to the large-scale velocity (m/s)
-    !              WPARC = ZWLARGE(JL,JK)
-    !              CALL PDFACTIV (WPARC,SIGW,NACT,SMAX,BOX)
-    !            ENDIF
-
-
-    !            ! convert CDNC to # cm-3
-    !            PCDNC(JL,JK) = 1.E-6_JPRB * NACT
-
-    !            ! convert Smax to %
-    !            PSMAX(JL,JK) = 100._JPRB * SMAX
-
-    !            !<<<mirfan
-    !            !-------------------------------------------------
-    !            ! CCN evaluated at predicted Smax
-    !            !-------------------------------------------------
-
-    !            CALL CALC_CCN_SPECTRA(SMAX, BOX, NCCN_TEST)
-
-    !            PCCNSMAX(JL,JK) = NCCN_TEST
-    !            NAER_TOTAL = SUM(TPI(:))
-
-    !            !IF (JL == KIDIA .AND. JK == KTDIA) THEN
-    !            !   WRITE(*,'("Naer=",E12.5," Smax=",E12.5," Nd=",E12.5," CCN=",E12.5)') &
-    !            !        NAER_TOTAL, &
-    !            !        SMAX, &
-    !            !        NACT, &
-    !            !        NCCN_TEST
-
-    !               !WRITE(*,'("Smax=",E12.5," Nd=",E12.5," CCN=",E12.5)') &
-    !               !     SMAX, &
-    !               !     NACT, &
-    !               !     NCCN_TEST
-
-    !            !END IF
-    !            !>>> mirfan
-    !          END IF
-    !       END IF ! LCLOUD
-    !    END DO !jl
-    ! END DO !jk
 
 
     !--- 2) Calculate ambient CCN spectra at fixed supersaturations
@@ -839,17 +679,7 @@ CONTAINS
              AKKI(JMOD-1) = ZKAPPA(JL,JK,JMOD)
           END DO
 
-          IF (ANY(TPI(:) < 0._JPRB)) THEN
-             WRITE(*,*) 'NEGATIVE TPI: JL, JK =', JL, JK
-             DO JMOD = 1, NSOL-1
-                WRITE(*,*) 'Mode:', JMOD+1, &
-                     ' TPI:', TPI(JMOD), &
-                     ' PAERONUM:', PAERONUM(JL,JK,JMOD+1), &
-                     ' DPGI:', DPGI(JMOD)
-             END DO
-             WRITE(*,*) 'PRHO:', PRHO(JL,JK)
-          END IF
-          
+
           TPARC = PT(JL,JK)
           PPARC = PAP(JL,JK)
 
@@ -903,11 +733,10 @@ CONTAINS
                 ! Convert Smax to %
                 PSMAX(JL,JK) = 100._JPRB * SMAX
 
-                !-------------------------------------------------
                 ! CCN evaluated at predicted Smax
-                !-------------------------------------------------
-                CALL CALC_CCN_SPECTRA(SMAX,BOX,NCCN_TEST)
-                PCCNSMAX(JL,JK) = NCCN_TEST
+                CALL CALC_CCN_SPECTRA(SMAX, BOX, NCCN_SMAX)
+                PCCNSMAX(JL,JK) = NCCN_SMAX
+
 
              END IF ! LCLOUD and temperature condition
 
@@ -1035,7 +864,7 @@ CONTAINS
             PAERONUM(JL,JK,3) = PXTM1(JL,JK,SIZECLASS(IACCS)%IDT_NO) !acc sol
             PAERONUM(JL,JK,4) = PXTM1(JL,JK,SIZECLASS(ICOAS)%IDT_NO) !coa sol
 
-            
+
          END DO
       END DO
     END IF
