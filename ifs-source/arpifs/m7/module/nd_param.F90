@@ -280,14 +280,14 @@ CONTAINS
 
        IF (BOX%MODE(K) == 1) THEN
 
-          !AKAPPA = BOX%AKKI(K)
           SG = BOX%SG(K)
           ! Skip invalid supersaturation
           IF (.NOT.(SG > 0.0_JPRB)) CYCLE
           IF (.NOT.(SS > 0.0_JPRB)) CYCLE
-         ! IF (SS <= 0.0_JPRB) CYCLE
-
+        
           NTOT = BOX%TP(K)
+
+          IF (.NOT.(NTOT > 0._JPRB)) CYCLE
 
           ! Geometric std dev must exceed 1
           IF (.NOT.(BOX%SIG(K) > 1.0_JPRB)) CYCLE

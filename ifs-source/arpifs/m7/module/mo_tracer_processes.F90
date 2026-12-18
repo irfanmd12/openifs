@@ -234,6 +234,7 @@ MODULE mo_tracer_processes
        ! use xt_borrow on all aerosols species
        lborrtrac = trlist%ti(jt)%nphase == AEROSOLMASS .OR. trlist%ti(jt)%nphase == AEROSOLNUMBER
 
+              
        IF (.NOT. lmoz) THEN    ! in case of "ham only" runs, use of xt_borrow on gaz species as well
           lborrtrac = lborrtrac .OR. (trlist%ti(jt)%nphase == GAS)
        END IF

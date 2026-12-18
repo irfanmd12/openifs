@@ -201,8 +201,8 @@ CONTAINS
    REAL(KIND=JPRB) :: ZFRAC_KS,ZFRAC_AS,ZFRAC_CS            ! variables for modewise activated fraction calculations
    ! CCN spectrum diagnostics (# m-3) !mirfan
    REAL(KIND=JPRB) :: ZCCN005(KLON,KLEV)                    ! CCN at S = 0.05 %
-   REAL(KIND=JPRB) :: ZCCN01 (KLON,KLEV)                    ! CCN at S = 0.01 %
-   REAL(KIND=JPRB) :: ZCCN02 (KLON,KLEV)                    ! CCN at S = 0.02 %
+   REAL(KIND=JPRB) :: ZCCN01 (KLON,KLEV)                    ! CCN at S = 0.1 %
+   REAL(KIND=JPRB) :: ZCCN02 (KLON,KLEV)                    ! CCN at S = 0.2 %
    REAL(KIND=JPRB) :: ZCCN03 (KLON,KLEV)                    ! CCN at S = 0.3 %
    REAL(KIND=JPRB) :: ZCCN05 (KLON,KLEV)                    ! CCN at S = 0.5 %
    REAL(KIND=JPRB) :: ZCCN1  (KLON,KLEV)                    ! CCN at S = 1 %
@@ -839,6 +839,17 @@ CONTAINS
              AKKI(JMOD-1) = ZKAPPA(JL,JK,JMOD)
           END DO
 
+          IF (ANY(TPI(:) < 0._JPRB)) THEN
+             WRITE(*,*) 'NEGATIVE TPI: JL, JK =', JL, JK
+             DO JMOD = 1, NSOL-1
+                WRITE(*,*) 'Mode:', JMOD+1, &
+                     ' TPI:', TPI(JMOD), &
+                     ' PAERONUM:', PAERONUM(JL,JK,JMOD+1), &
+                     ' DPGI:', DPGI(JMOD)
+             END DO
+             WRITE(*,*) 'PRHO:', PRHO(JL,JK)
+          END IF
+          
           TPARC = PT(JL,JK)
           PPARC = PAP(JL,JK)
 
@@ -1024,6 +1035,7 @@ CONTAINS
             PAERONUM(JL,JK,3) = PXTM1(JL,JK,SIZECLASS(IACCS)%IDT_NO) !acc sol
             PAERONUM(JL,JK,4) = PXTM1(JL,JK,SIZECLASS(ICOAS)%IDT_NO) !coa sol
 
+            
          END DO
       END DO
     END IF
